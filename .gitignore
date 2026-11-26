@@ -1,16 +1,14 @@
 
 /.quarto/
 **/*.quarto_ipynb
-<<<<<<< Updated upstream
 
 # Dependencias y archivos generados
 /frontend/node_modules/
 /frontend/dist/
 /frontend/.angular/
 /backend/target/
-=======
-backend/target/
 _site/
-.quarto/
-frontend/.angular/
->>>>>>> Stashed changes
+
+# Artefactos temporales de Playwright; la evidencia PNG se conserva.
+/tests/acceptance/results/playwright-artifacts/
+/tests/acceptance/results/playwright-report/

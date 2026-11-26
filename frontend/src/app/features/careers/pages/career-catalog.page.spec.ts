@@ -1,5 +1,7 @@
 import {TestBed} from '@angular/core/testing';
-import {of,throwError} from 'rxjs';
+import {of,throwError,Subject} from 'rxjs';
+import {HttpErrorResponse} from '@angular/common/http';
+import {ApiProblemError} from '../../../core/http/api-client';
 import {beforeEach,describe,expect,it,vi} from 'vitest';
 import {CareerApi,Career,AcademicUnit} from '../data-access/career-api.service';
 import {CareerCatalogPage} from './career-catalog.page';
@@ -27,5 +29,29 @@ describe('Career catalog',()=>{
     page.changeCareerState(career);expect(api.careerState).not.toHaveBeenCalled();
     page.editCareer(career);api.saveCareer.mockReturnValue(throwError(()=>new Error('stale')));page.saveCareer();
     expect(page.editingCareer()).toEqual(career);expect(page.error()).not.toBe('');expect(page.busy()).toBe(false);
+  });
+  it('shows loading, prevents duplicate queries and renders an empty response',()=>{
+    const fixture=TestBed.createComponent(CareerCatalogPage);fixture.detectChanges();const page=fixture.componentInstance;
+    const response=new Subject<{items:Career[];page:number;size:number;totalElements:number}>();
+    api.careers.mockReturnValue(response);page.careerQuery='sin coincidencias';page.loadCareers(0);page.loadCareers(0);fixture.detectChanges();
+    expect(api.careers).toHaveBeenCalledTimes(2);expect(api.careers).toHaveBeenLastCalledWith(0,'sin coincidencias');
+    expect(fixture.nativeElement.textContent).toContain('Cargando carreras');
+    response.next({items:[],page:0,size:20,totalElements:0});response.complete();fixture.detectChanges();
+    expect(page.loadingCareers()).toBe(false);expect(fixture.nativeElement.textContent).toContain('No hay carreras visibles');
+  });
+  it('clears stale results after failure and clears the error on retry',()=>{
+    const fixture=TestBed.createComponent(CareerCatalogPage);fixture.detectChanges();const page=fixture.componentInstance;
+    api.careers.mockReturnValue(throwError(()=>new HttpErrorResponse({status:0})));
+    page.loadCareers(0);fixture.detectChanges();
+    expect(page.careers()).toBeNull();expect(page.loadingCareers()).toBe(false);expect(page.error()).toContain('conectar con la API');
+    api.careers.mockReturnValue(of({items:[career],page:0,size:20,totalElements:1}));page.loadCareers(0);
+    expect(page.error()).toBe('');expect(page.careers()?.items).toEqual([career]);
+  });
+  it.each([401,403])('explains authorization failure %s',status=>{
+    const fixture=TestBed.createComponent(CareerCatalogPage);fixture.detectChanges();const page=fixture.componentInstance;
+    api.careers.mockReturnValue(throwError(()=>new ApiProblemError({status,type:'about:blank',title:'Error',detail:'Acceso denegado',instance:'/careers',code:'ACCESS_DENIED',correlationId:'test-correlation',details:{}})));
+    page.loadCareers(0);
+    expect(page.error()).toContain(status===401 ? 'Inicie sesión' : 'autorización');
+    if(status===401)expect(page.canManage()).toBe(false);
   });
 });
