@@ -1,4 +1,5 @@
 import {ChangeDetectionStrategy, Component, OnInit, inject, signal} from '@angular/core';
+import {NotificationService} from '../../../shared/notifications/notification.service';
 import {ActivatedRoute} from '@angular/router';
 import {ApiProblemError} from '../../../core/http/api-client';
 import {EvidenceApi} from '../data-access/evidence-api.service';
@@ -12,11 +13,12 @@ import {
 } from '../data-access/evidence.models';
 import {CoverageDraft, EvidenceSourceCoverageComponent} from '../ui/evidence-source-coverage.component';
 import {StructuredEvidenceComponent} from '../ui/structured-evidence.component';
+import {DisplayLabelPipe} from '../../../shared/labels/display-label.pipe';
 
 @Component({
   selector: 'sec-evidence-version-page',
   standalone: true,
-  imports: [EvidenceSourceCoverageComponent, StructuredEvidenceComponent],
+  imports: [EvidenceSourceCoverageComponent, StructuredEvidenceComponent, DisplayLabelPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="sigeac-page sigeac-page--balanced">
@@ -28,7 +30,7 @@ import {StructuredEvidenceComponent} from '../ui/structured-evidence.component';
     <section class="sigeac-page-body">
       @if (version(); as current) {
         <h2>Versión {{current.revisionNumber}} · {{current.title}}</h2>
-        <p><strong>Estado:</strong> {{current.status}} · <strong>Vigencia:</strong> {{current.coveredFrom}} → {{current.coveredTo}}</p>
+        <p><strong>Estado:</strong> {{current.status | displayLabel}} · <strong>Vigencia:</strong> {{current.coveredFrom}} → {{current.coveredTo}}</p>
         <dl>
           <dt>Procedencia</dt><dd>{{current.provenance}}</dd>
           <dt>Indicadores</dt><dd>{{current.indicatorIds.length}}</dd>
@@ -60,7 +62,6 @@ import {StructuredEvidenceComponent} from '../ui/structured-evidence.component';
         @if (current.status !== 'SUBMITTED') {
           <button type="button" data-submit-version [disabled]="working()" (click)="submitVersion()">Remitir evidencia</button>
         }
-        @if (message()) { <p role="status">{{message()}}</p> }
         @if (stale()) {
           <section role="alert">
             <p>El borrador cambió mientras se registraba la cobertura. Recargue y reintente.</p>
@@ -77,6 +78,7 @@ import {StructuredEvidenceComponent} from '../ui/structured-evidence.component';
   `
 })
 export class EvidenceVersionPage implements OnInit {
+  private readonly notifications = inject(NotificationService);
   private readonly api = inject(EvidenceApi);
   private readonly route = inject(ActivatedRoute);
 
@@ -139,6 +141,7 @@ export class EvidenceVersionPage implements OnInit {
     this.api.declareCoverage(versionId, draft, etag).subscribe({
       next: () => {
         this.message.set('Cobertura registrada.');
+        this.notifications.success('Cobertura registrada', 'La fuente quedó asociada a esta versión.');
         this.reload();
       },
       error: (failure: unknown) => this.handleFailure(failure)
@@ -156,6 +159,7 @@ export class EvidenceVersionPage implements OnInit {
     this.api.removeCoverage(versionId, coverageId, etag).subscribe({
       next: () => {
         this.message.set('Cobertura retirada.');
+        this.notifications.success('Cobertura retirada', 'La cobertura se quitó del borrador.');
         this.reload();
       },
       error: (failure: unknown) => this.handleFailure(failure)
@@ -173,6 +177,7 @@ export class EvidenceVersionPage implements OnInit {
     this.api.registerStructuredSource(versionId, command, etag).subscribe({
       next: () => {
         this.message.set('Snapshot registrado.');
+        this.notifications.success('Datos estructurados registrados', 'La instantánea de la fuente se guardó correctamente.');
         this.reload();
       },
       error: (failure: unknown) => this.handleFailure(failure)
@@ -190,6 +195,7 @@ export class EvidenceVersionPage implements OnInit {
     this.api.submit(versionId, etag).subscribe({
       next: () => {
         this.message.set('Evidencia remitida.');
+        this.notifications.success('Evidencia remitida', 'La versión se envió para su revisión.');
         this.reload();
       },
       error: (failure: unknown) => this.handleFailure(failure)
@@ -215,18 +221,19 @@ export class EvidenceVersionPage implements OnInit {
         anchor.click();
         URL.revokeObjectURL(url);
         this.message.set(`Archivo descargado y verificado: ${file.originalName}.`);
+        this.notifications.success('Archivo descargado', 'Se verificó la integridad del archivo antes de descargarlo.');
       },
-      error: (failure: unknown) => this.handleDownloadFailure(failure, file)
+      error: (failure: unknown) => this.handleDownloadFailure(failure)
     });
   }
 
-  private handleDownloadFailure(failure: unknown, file: FileMetadataView): void {
+  private handleDownloadFailure(failure: unknown): void {
     this.working.set(false);
     if (failure instanceof ApiProblemError && failure.problem.code === 'FILE_INTEGRITY_FAILED') {
       this.error.set('El archivo no supera la verificación de integridad; no se descargó.');
       return;
     }
-    this.error.set(`No fue posible descargar ${file.originalName}.`);
+    this.notifications.error('No se pudo descargar el archivo', 'Intente nuevamente o consulte sus permisos de acceso.');
   }
 
   private begin(): void {
@@ -243,13 +250,13 @@ export class EvidenceVersionPage implements OnInit {
       return;
     }
     if (failure instanceof ApiProblemError && failure.problem.code === 'COVERAGE_REQUIRED') {
-      this.error.set('Se requiere al menos una cobertura de fuente antes de remitir.');
+      this.notifications.warning('Falta declarar la cobertura', 'Registre al menos una cobertura de fuente antes de remitir.');
       return;
     }
     if (failure instanceof ApiProblemError && failure.problem.code === 'STRUCTURED_SOURCE_NOT_COVERED') {
-      this.error.set('La fuente requiere cobertura declarada antes del snapshot.');
+      this.notifications.warning('Falta declarar la cobertura', 'Declare la cobertura de la fuente antes de registrar sus datos estructurados.');
       return;
     }
-    this.error.set('La operación no se pudo completar.');
+    this.notifications.error('No se pudo completar la operación', 'Revise los datos y recargue la versión antes de reintentar.');
   }
 }

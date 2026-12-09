@@ -391,10 +391,11 @@ class SqliteApplicationContextTest {
                             "select count(*) from authentication_attempt where correlation_id=? and not success",
                             Integer.class, correlation))
                     .isEqualTo(attempt <= 5 ? 1 : 0);
-            assertThat(jdbc.queryForObject(
-                            "select count(*) from audit_event where correlation_id=? and outcome='REJECTED' and reason_code=?",
-                            Integer.class, correlation, expectedCode))
-                    .isEqualTo(1);
+            assertThat(jdbc.query(
+                            "select correlation_id from audit_event where outcome='REJECTED' and reason_code=?",
+                            (row, number) -> ec.edu.unl.sec.shared.infrastructure.JdbcValueSupport.uuid(row, 1),
+                            expectedCode))
+                    .containsOnlyOnce(correlation);
         }
     }
 

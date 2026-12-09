@@ -1,10 +1,13 @@
 import {DatePipe} from '@angular/common';
 import {ChangeDetectionStrategy, Component, OnDestroy, OnInit, inject, signal} from '@angular/core';
+import {NotificationService} from '../../../shared/notifications/notification.service';
 import {FormsModule} from '@angular/forms';
 import {Observable, Subscription, catchError, forkJoin, of, switchMap} from 'rxjs';
-import {ApiProblemError} from '../../../core/http/api-client';
+import {userErrorMessage} from '../../../shared/labels/user-error-message';
 import {ProcessApi, ProcessView} from '../../processes/data-access/process-api.service';
 import {ApprovalEvent, Finding, FindingData, FindingPage, Observation, ReportApi, ReportVersion, Reply, Socialization, VersionPage} from '../data-access/report-api.service';
+import {DisplayLabelPipe} from '../../../shared/labels/display-label.pipe';
+import {displayLabel} from '../../../shared/labels/display-labels';
 
 const DISCLAIMER_NOTICE = 'Este informe apoya la autoevaluación y no constituye acreditación.';
 const EMPTY_CONSOLIDATION = '00000000-0000-0000-0000-000000000000';
@@ -12,7 +15,7 @@ const EMPTY_CONSOLIDATION = '00000000-0000-0000-0000-000000000000';
 @Component({
   selector: 'sec-report-workflow-page',
   standalone: true,
-  imports: [FormsModule, DatePipe],
+  imports: [FormsModule, DatePipe, DisplayLabelPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     section { max-width: 80rem; }
@@ -30,7 +33,7 @@ const EMPTY_CONSOLIDATION = '00000000-0000-0000-0000-000000000000';
     <header class="sigeac-page-header">
       <span class="sigeac-badge">Informes</span>
       <h2 id="reports-title">Hallazgos, consolidación y ciclo del informe</h2>
-      <p class="muted">{{notice}} Las mutaciones exigen revisión previa del recurso (If-Match) y el
+      <p class="muted">{{notice}} Las mutaciones exigen la revisión previa del recurso y el
         contenido emitido permanece inmutable; solo la tramitación y sus versiones finales avanzan.</p>
     </header>
     <section class="sigeac-page-body" aria-labelledby="reports-title">
@@ -41,11 +44,11 @@ const EMPTY_CONSOLIDATION = '00000000-0000-0000-0000-000000000000';
       </select>
       @if (loading()) { <p role="status">Consultando hallazgos e informe…</p> }
       @if (error()) { <p role="alert">{{error()}}</p> }
-      @if (message()) { <p role="status">{{message()}}</p> }
+      @if (contextMessage()) { <p>{{contextMessage()}}</p> }
 
       @if (processId) {
         <h3>Paso P13: hallazgos y consolidación académica</h3>
-        @if (consolidationId()) { <p class="muted">Consolidación previa disponible: {{consolidationId()}}</p> }
+        @if (consolidationId()) { <p class="muted">Hay una consolidación previa disponible.</p> }
         @else { <p class="muted">Registre y consolide hallazgos antes de emitir versiones del informe.</p> }
         @for (finding of findings(); track finding.id) {
           <article>
@@ -84,11 +87,11 @@ const EMPTY_CONSOLIDATION = '00000000-0000-0000-0000-000000000000';
 
         <form (ngSubmit)="consolidate()" class="sigeac-form-layout"><div class="sigeac-form-grid">
           <h4>Consolidar hallazgos</h4>
-          <p class="muted">La revisión previa (If-Match) es la revisión de la última consolidación; use 0 para el
+          <p class="muted">La revisión previa es la de la última consolidación; use 0 para el
             histórico vacío y actualice el valor tras cada registro.</p>
           <div class="sigeac-form-field"><label for="consolidation-revision">Revisión previa de la cadena</label>
           <input id="consolidation-revision" type="text" name="expected" [(ngModel)]="expectedConsolidation" required inputmode="numeric" [disabled]="saving()" /></div>
-          <div class="sigeac-form-field"><label for="consolidation-rule">Regla validada (opcional)</label>
+          <div class="sigeac-form-field"><label for="consolidation-rule">Regla validada <span class="sigeac-optional">Opcional</span></label>
           <input id="consolidation-rule" type="text" name="rule" [(ngModel)]="aggregationRuleId" [disabled]="saving()" /></div>
           <div class="sigeac-form-field sigeac-form-wide"><label for="consolidation-reason">Justificación</label>
           <textarea id="consolidation-reason" name="reason" [(ngModel)]="consolidationReason" required minlength="10" maxlength="4000" [disabled]="saving()"></textarea></div>
@@ -112,8 +115,8 @@ const EMPTY_CONSOLIDATION = '00000000-0000-0000-0000-000000000000';
 
         @for (item of versions(); track item.id) {
           <article>
-            <strong>{{item.data.kind}} · ETag {{item.revision}}</strong>
-            @if (item.state) { <span> · Estado: {{item.state}}</span> }
+            <strong>{{item.data.kind | displayLabel}} · Revisión {{item.revision}}</strong>
+            @if (item.state) { <span> · Estado: {{item.state | displayLabel}}</span> }
             <p class="muted">Emitido {{item.createdAt | date:'medium'}} · Plantilla: {{item.data.templateReference}}</p>
             @if (item.state !== 'APPROVED') {
               <button type="button" (click)="viewDetail(item)" [disabled]="saving()">Seleccionar para tramitar</button>
@@ -123,7 +126,7 @@ const EMPTY_CONSOLIDATION = '00000000-0000-0000-0000-000000000000';
 
         @if (detail(); as d) {
           <article aria-label="Tramitación de la versión seleccionada">
-            <h4>Versión en tramitación · ETag {{selectedRevision()}} · Estado {{d.state ?? d.data.kind}}</h4>
+            <h4>Versión en tramitación · Revisión {{selectedRevision()}} · Estado {{(d.state ?? d.data.kind) | displayLabel}}</h4>
             <p>{{notice}}</p>
             <h5>Socializaciones</h5>
             @for (socialization of socializations(); track socialization.id) {
@@ -164,7 +167,7 @@ const EMPTY_CONSOLIDATION = '00000000-0000-0000-0000-000000000000';
                     <option [value]="o.id">{{o.sectionReference}} · {{o.text}}</option>
                   }
                 </select></div>
-                <div class="sigeac-form-field"><label for="reply-correction">Versión de corrección (opcional)</label>
+                <div class="sigeac-form-field"><label for="reply-correction">Versión de corrección <span class="sigeac-optional">Opcional</span></label>
                 <input id="reply-correction" type="text" name="correction" [(ngModel)]="replyCorrectionId" [disabled]="saving()" /></div>
                 <div class="sigeac-form-field sigeac-form-wide"><label for="reply-text">Respuesta oficial</label>
                 <textarea id="reply-text" name="response" [(ngModel)]="replyText" required minlength="10" maxlength="4000" [disabled]="saving()"></textarea></div>
@@ -210,6 +213,8 @@ const EMPTY_CONSOLIDATION = '00000000-0000-0000-0000-000000000000';
   `
 })
 export class ReportWorkflowPage implements OnInit, OnDestroy {
+  private readonly notifications = inject(NotificationService);
+  readonly contextMessage = signal('');
   private readonly api = inject(ReportApi);
   private readonly processApi = inject(ProcessApi);
   private request?: Subscription;
@@ -268,8 +273,7 @@ export class ReportWorkflowPage implements OnInit, OnDestroy {
   ngOnDestroy(): void { this.request?.unsubscribe(); this.listing?.unsubscribe(); }
 
   typeLabel(finding: Finding): string {
-    return finding.data.type === 'STRENGTH' ? 'Fortaleza'
-      : finding.data.type === 'WEAKNESS' ? 'Debilidad' : 'Observación';
+    return displayLabel(finding.data.type);
   }
 
   indicators(): readonly {id: string; code: string; name: string}[] {
@@ -285,6 +289,7 @@ export class ReportWorkflowPage implements OnInit, OnDestroy {
     this.selectedFindings.set([]);
     this.findingSupports.set([]);
     this.detail.set(null);
+    this.contextMessage.set('');
     this.socializations.set([]);
     this.observations.set([]);
     this.replies.set([]);
@@ -416,8 +421,9 @@ export class ReportWorkflowPage implements OnInit, OnDestroy {
         this.versions.set(result.versions.items);
         this.saving.set(false);
         this.message.set(message);
+        this.notifications.success('Informe actualizado', message);
       },
-      error: e => this.fail(e)
+      error: e => { this.fail(e); this.error.set('Recargue el informe y su historial antes de continuar.'); this.notifications.error('No se pudo actualizar el informe', 'Revise el estado, los fundamentos y sus permisos.'); }
     });
   }
 
@@ -447,7 +453,8 @@ export class ReportWorkflowPage implements OnInit, OnDestroy {
     this.observations.set(detail.observations ?? []);
     this.replies.set(detail.replies ?? []);
     this.decisions.set(detail.decisions ?? []);
-    this.message.set(`Tramitando versión ${detail.state ?? detail.data.kind} · ETag ${detail.revision}`);
+    this.message.set(`Tramitando versión ${displayLabel(detail.state ?? detail.data.kind)} · Revisión ${detail.revision}`);
+    this.contextMessage.set(this.message());
   }
 
   private selectedId(): string {
@@ -456,7 +463,6 @@ export class ReportWorkflowPage implements OnInit, OnDestroy {
 
   private fail(error: unknown): void {
     this.saving.set(false); this.loading.set(false);
-    this.error.set(error instanceof ApiProblemError ? error.message
-      : 'No se pudo completar la operación del ciclo del informe. Recargue antes de continuar.');
+    this.error.set(userErrorMessage(error, 'No se pudo completar la operación del ciclo del informe. Recargue antes de continuar.'));
   }
 }

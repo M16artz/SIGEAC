@@ -1,4 +1,5 @@
 import {ChangeDetectionStrategy, Component, DestroyRef, OnDestroy, OnInit, inject, signal} from '@angular/core';
+import {NotificationService} from '../../../shared/notifications/notification.service';
 import {DatePipe} from '@angular/common';
 import {FormsModule} from '@angular/forms';
 import {RouterLink} from '@angular/router';
@@ -7,10 +8,11 @@ import {Subscription, switchMap, throwError} from 'rxjs';
 import {ApiProblemError} from '../../../core/http/api-client';
 import {ProcessApi, ProcessView} from '../../processes/data-access/process-api.service';
 import {DocumentaryClosurePage, DocumentaryClosureView, ReportingApi} from '../data-access/reporting-api.service';
+import {DisplayLabelPipe} from '../../../shared/labels/display-label.pipe';
 
 @Component({
   selector: 'sec-documentary-closure', standalone: true,
-  imports: [DatePipe, FormsModule, RouterLink], changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [DatePipe, FormsModule, RouterLink, DisplayLabelPipe], changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="sigeac-page sigeac-page--balanced">
     <header class="sigeac-page-header">
@@ -30,7 +32,6 @@ import {DocumentaryClosurePage, DocumentaryClosureView, ReportingApi} from '../d
       </select>
       @if (error()) { <p role="alert">{{error()}}</p> }
       @if (blockers()) { <p>{{blockers()}}</p> }
-      @if (message()) { <p role="status">{{message()}}</p> }
       @if (current(); as process) {
         @if (process.state === 'ACTIVE') {
           <form (ngSubmit)="close()" class="sigeac-form-layout"><div class="sigeac-form-grid">
@@ -45,7 +46,7 @@ import {DocumentaryClosurePage, DocumentaryClosureView, ReportingApi} from '../d
       }
       @if (history(); as page) {
         <div class="sigeac-table-scroll" tabindex="0" role="region" aria-label="Cierres documentales conservados">
-        <table>
+        <table class="sigeac-table-layout sigeac-table-layout--documentary-history">
           <caption>Cierres documentales conservados</caption>
           <thead><tr><th scope="col">Fecha</th><th scope="col">Motivo</th><th scope="col">Acción</th></tr></thead>
           <tbody>
@@ -66,7 +67,7 @@ import {DocumentaryClosurePage, DocumentaryClosureView, ReportingApi} from '../d
         <section aria-labelledby="saved-closure-title">
           <h3 id="saved-closure-title">Fase documental cerrada</h3>
           <p>{{closure.data.closedAt | date:'medium'}} · {{closure.data.reason}}</p>
-          <p>Política: {{closure.data.policyVersion}}</p>
+          <p>Política: {{closure.data.policyVersion | displayLabel}}</p>
           <p>Huella SHA-256: <code>{{closure.sha256}}</code></p>
           <a routerLink="/reporting/history" [queryParams]="{snapshotId: closure.data.snapshotId}">Consultar el corte conservado del cierre</a>
           <p>La valoración académica y el cierre integral se gestionan por separado.</p>
@@ -77,6 +78,7 @@ import {DocumentaryClosurePage, DocumentaryClosureView, ReportingApi} from '../d
   `
 })
 export class DocumentaryClosurePageComponent implements OnInit, OnDestroy {
+  private readonly notifications = inject(NotificationService);
   private readonly api = inject(ReportingApi);
   private readonly processApi = inject(ProcessApi);
   private readonly destroyRef = inject(DestroyRef);
@@ -134,9 +136,11 @@ export class DocumentaryClosurePageComponent implements OnInit, OnDestroy {
         if (this.processId !== id) return;
         this.load(); this.selected.set(closure); this.reason = '';
         this.message.set('Fase documental cerrada. El corte y las verificaciones quedaron conservados.');
+        this.notifications.success('Fase documental cerrada', 'El corte y las verificaciones quedaron conservados.');
       },
       error: error => {
         this.closing.set(false); this.selected.set(null); this.history.set(null);
+        this.notifications.error('No se pudo cerrar la fase documental', 'Revise las fuentes pendientes y consulte de nuevo el avance.');
         this.error.set(error instanceof ApiProblemError && error.problem.status === 412
           ? 'El proceso cambió. Revise el avance antes de volver a cerrar.'
           : 'No fue posible cerrar. Revise las fuentes, los archivos, el estado activo y sus permisos.');

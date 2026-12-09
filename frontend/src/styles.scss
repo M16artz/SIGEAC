@@ -1,6 +1,20 @@
 @use './app/shared/styles/internal-pages';
+@use './app/shared/styles/table-layout';
 
 :root {
+  /* Reutiliza la marca y los neutros ya presentes en SIGEAC. */
+  --sigeac-text-muted: #526173;
+  --sigeac-control-border: #64748b;
+  --sigeac-divider: #e5edf6;
+  /* Jerarquía tomada de Catálogo de carreras; sin sustituir las fuentes de marca. */
+  --sigeac-heading-font: var(--font-display);
+  --sigeac-heading-weight: 800;
+  --sigeac-subheading-weight: 700;
+  --sigeac-action-success-ink: #166534;
+  --sigeac-action-success-bg: #f0fdf4;
+  --sigeac-action-warning-ink: #854d0e;
+  --sigeac-action-warning-bg: #fffbeb;
+  --sigeac-action-danger-bg: #fff4f4;
   color-scheme: light;
   font-family: var(--font-sans, "Poppins", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif);
   line-height: 1.5;
@@ -34,15 +48,27 @@ body {
 }
 
 :focus-visible {
-  outline: 0.2rem solid #ffbf47;
+  outline: 0.2rem solid var(--color-institutional-blue);
   outline-offset: 0.2rem;
+  transition-property: background-color, border-color, color, box-shadow, transform;
+}
+
+/* El contorno blanco mantiene el contraste sobre la barra azul, sin cambiarla. */
+.module-rail :focus-visible {
+  outline-color: var(--color-institutional-white);
+  outline-offset: -0.2rem;
+}
+
+.module-rail .module-item--active:focus-visible {
+  outline-color: var(--color-institutional-blue);
 }
 
 /* Estilos base de las vistas existentes, acotados al panel de contenido
    para no interferir con la navegación del layout. */
 #main-content h2 {
   margin: 0 0 0.4rem;
-  color: #084878;
+  color: var(--color-institutional-blue);
+  font-family: var(--sigeac-heading-font);
   font-size: 1.45rem;
   font-weight: 700;
   letter-spacing: -0.01em;
@@ -50,16 +76,18 @@ body {
 
 #main-content h3 {
   margin: 1.4rem 0 0.5rem;
-  color: #123b5c;
+  color: var(--color-institutional-blue);
+  font-family: var(--sigeac-heading-font);
   font-size: 1.05rem;
-  font-weight: 650;
+  font-weight: var(--sigeac-subheading-weight);
 }
 
 #main-content h4 {
   margin: 1rem 0 0.4rem;
-  color: #1e293b;
+  color: var(--color-institutional-blue);
+  font-family: var(--sigeac-heading-font);
   font-size: 0.95rem;
-  font-weight: 600;
+  font-weight: var(--sigeac-subheading-weight);
 }
 
 #main-content p {
@@ -75,8 +103,9 @@ body {
   display: block;
   margin: 0.75rem 0 0.3rem;
   color: #334155;
-  font-size: 0.8rem;
+  font-size: 0.875rem;
   font-weight: 600;
+  line-height: 1.5;
 }
 
 #main-content input,
@@ -85,48 +114,58 @@ body {
   width: 100%;
   max-width: 42rem;
   padding: 0.5rem 0.65rem;
-  border: 1px solid #cbd5e1;
+  border: 1px solid var(--sigeac-control-border);
   border-radius: 0.6rem;
   background: #fff;
   color: #0f172a;
   font: inherit;
+  font-size: 0.875rem;
 }
 
 #main-content textarea {
   min-height: 5rem;
 }
 
-#main-content button {
+#main-content button,
+#main-content .sigeac-btn {
+  --sigeac-button-bg: var(--color-institutional-blue);
+  --sigeac-button-ink: var(--color-institutional-white);
+  --sigeac-button-border: transparent;
   margin: 0.35rem 0.35rem 0.35rem 0;
   padding: 0.5rem 0.85rem;
-  border: 1px solid transparent;
+  border: 1px solid var(--sigeac-button-border);
   border-radius: 0.6rem;
-  background: #084878;
-  color: #fff;
+  background: var(--sigeac-button-bg);
+  color: var(--sigeac-button-ink);
   font: inherit;
+  font-size: 0.875rem;
   font-weight: 600;
   cursor: pointer;
 }
 
-#main-content button:hover {
-  background: #0a5a94;
+#main-content button:hover:not(:disabled):not([aria-disabled="true"]):not([aria-busy="true"]),
+#main-content .sigeac-btn:hover:not(:disabled):not([aria-disabled="true"]):not([aria-busy="true"]) {
+  background: color-mix(in srgb, var(--sigeac-button-bg) 90%, var(--sigeac-button-ink));
 }
 
 #main-content button:disabled {
   cursor: not-allowed;
-  opacity: 0.55;
+  opacity: 0.65;
+  border-style: dashed;
+  border-color: currentColor;
 }
 
 #main-content table {
   width: 100%;
   margin: 0.75rem 0 1rem;
   border-collapse: collapse;
-  font-size: 0.85rem;
+  font-size: 0.875rem;
 }
 
 #main-content caption {
   margin-bottom: 0.4rem;
-  color: #64748b;
+  color: #475569;
+  font-size: 0.8125rem;
   text-align: left;
 }
 
@@ -139,10 +178,14 @@ body {
 }
 
 #main-content thead th {
-  color: #475569;
-  font-size: 0.7rem;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  background: #eaf2fa;
+  color: #084878;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: normal;
+  line-height: 1.4;
+  text-transform: none;
+  vertical-align: middle;
 }
 
 #main-content tbody tr:hover {
@@ -177,7 +220,7 @@ body {
   background: var(--color-institutional-blue-soft, #eaf2fa);
   padding: 0.25rem 0.625rem;
   color: #084878;
-  font-size: 0.6875rem;
+  font-size: 0.8125rem;
   font-weight: 600;
   line-height: 1.4;
   white-space: nowrap;
@@ -185,7 +228,7 @@ body {
 
 .sigeac-badge--muted {
   background: #f1f5f9;
-  color: #64748b;
+  color: #526173;
 }
 
 .sigeac-badge--danger {
@@ -198,7 +241,8 @@ body {
   margin: 0;
   border-collapse: separate;
   border-spacing: 0;
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
+  line-height: 1.5;
 
   caption {
     margin: 0;
@@ -218,24 +262,27 @@ body {
     padding: 0.75rem 1.25rem;
     background: var(--color-institutional-blue-soft, #eaf2fa);
     color: #084878;
-    font-size: 0.6875rem;
-    font-weight: 600;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
+    font-size: 0.875rem;
+    font-weight: 700;
+    letter-spacing: normal;
+    line-height: 1.4;
+    text-transform: none;
+    vertical-align: middle;
     white-space: nowrap;
   }
 
   tbody td {
     padding: 1rem 1.25rem;
     border-bottom: 1px solid #eef2f7;
-    color: #475569;
+    color: #334155;
   }
 
   tbody tr:last-child td {
     border-bottom: 0;
   }
 
-  tbody tr:hover {
+  tbody tr:hover,
+  tbody tr:focus-within {
     background: #f8fbfe;
   }
 }
@@ -247,10 +294,10 @@ body {
   gap: 0.5rem;
   margin: 0;
   padding: 0.625rem 1rem;
-  border: 1px solid transparent;
+  border: 1px solid var(--sigeac-button-border);
   border-radius: 0.75rem;
-  background: #084878;
-  color: #fff;
+  background: var(--sigeac-button-bg);
+  color: var(--sigeac-button-ink);
   font: inherit;
   font-size: 0.875rem;
   font-weight: 600;
@@ -258,33 +305,26 @@ body {
   transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
 }
 
-#main-content .sigeac-btn:hover {
-  background: #0a5a94;
-}
-
 #main-content .sigeac-btn--secondary {
-  border-color: #dbe7f2;
-  background: #fff;
-  color: #084878;
-}
-
-#main-content .sigeac-btn--secondary:hover {
-  background: #eaeaf1;
+  --sigeac-button-bg: var(--color-institutional-white);
+  --sigeac-button-ink: var(--color-institutional-blue);
+  --sigeac-button-border: var(--sigeac-control-border);
 }
 
 #main-content .sigeac-label {
   display: block;
   margin: 0 0 0.375rem;
   color: #334155;
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   font-weight: 600;
+  line-height: 1.5;
 }
 
 #main-content .sigeac-input {
   width: 100%;
   max-width: none;
   padding: 0.625rem 0.75rem;
-  border: 1px solid #d7e2ee;
+  border: 1px solid var(--sigeac-control-border);
   border-radius: 0.75rem;
   background: #fff;
   color: #0f172a;
@@ -292,10 +332,9 @@ body {
   font-size: 0.875rem;
 }
 
-#main-content .sigeac-input:focus {
-  border-color: #084878;
-  outline: 2px solid rgba(8, 72, 120, 0.18);
-  outline-offset: 1px;
+#main-content .sigeac-input:focus-visible {
+  outline: 3px solid var(--color-institutional-blue);
+  outline-offset: 3px;
 }
 
 #main-content textarea.sigeac-input {
@@ -310,15 +349,15 @@ body {
 
 #main-content .sigeac-help {
   margin: 0;
-  color: #64748b;
-  font-size: 0.75rem;
+  color: #526173;
+  font-size: 0.8125rem;
   line-height: 1.5;
 }
 
 #main-content .sigeac-field-error {
   margin: 0;
   color: #b7353e;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   font-weight: 500;
   line-height: 1.5;
 }
@@ -326,6 +365,14 @@ body {
 .sigeac-required {
   margin-left: 0.15rem;
   color: #b7353e;
+}
+
+#main-content .sigeac-optional {
+  margin-left: 0.375rem;
+  color: var(--sigeac-text-muted);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  letter-spacing: normal;
 }
 
 #main-content .sigeac-check {
@@ -338,7 +385,7 @@ body {
   border-radius: 0.75rem;
   background: #f8fbfe;
   color: #334155;
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   font-weight: 500;
   line-height: 1.5;
   cursor: pointer;
@@ -363,7 +410,7 @@ body {
   padding: 0.75rem 1rem;
   border: 1px solid transparent;
   border-radius: 0.75rem;
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   line-height: 1.55;
 }
 
@@ -392,48 +439,104 @@ body {
   gap: 0.5rem;
   padding: 2.5rem 1.5rem;
   text-align: center;
-  color: #64748b;
-  font-size: 0.875rem;
+  color: #526173;
+  font-size: 0.9375rem;
   line-height: 1.6;
 }
 
 #main-content .sigeac-btn:disabled {
   cursor: not-allowed;
-  opacity: 0.55;
+  opacity: 0.65;
+  border-style: dashed;
+  border-color: currentColor;
 }
 
 #main-content .sigeac-btn--sm {
   padding: 0.45rem 0.75rem;
   border-radius: 0.6rem;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
 }
 
 #main-content .sigeac-btn--ghost {
-  border-color: transparent;
-  background: transparent;
-  color: #084878;
-}
-
-#main-content .sigeac-btn--ghost:hover {
-  background: #eef6fd;
+  --sigeac-button-bg: var(--color-institutional-white);
+  --sigeac-button-ink: var(--color-institutional-blue);
 }
 
 #main-content .sigeac-btn--danger {
-  border-color: transparent;
-  background: #b7353e;
-  color: #fff;
-}
-
-#main-content .sigeac-btn--danger:hover {
-  background: #9f2d35;
+  --sigeac-button-bg: var(--color-institutional-red);
+  --sigeac-button-ink: var(--color-institutional-white);
 }
 
 #main-content .sigeac-btn--danger-soft {
-  border-color: #f1c9cc;
-  background: #fdf2f2;
-  color: #b7353e;
+  --sigeac-button-bg: var(--sigeac-action-danger-bg);
+  --sigeac-button-ink: var(--color-institutional-red);
+  --sigeac-button-border: var(--color-institutional-red);
 }
 
-#main-content .sigeac-btn--danger-soft:hover {
-  background: #fbe6e7;
+/* Variantes explícitas: el color refuerza la etiqueta y el icono, no los sustituye. */
+#main-content .sigeac-btn.sigeac-btn--success-soft {
+  --sigeac-button-bg: var(--sigeac-action-success-bg);
+  --sigeac-button-ink: var(--sigeac-action-success-ink);
+  --sigeac-button-border: color-mix(in srgb, var(--sigeac-action-success-ink) 70%, var(--color-institutional-white));
+}
+
+#main-content .sigeac-btn.sigeac-btn--warning-soft {
+  --sigeac-button-bg: var(--sigeac-action-warning-bg);
+  --sigeac-button-ink: var(--sigeac-action-warning-ink);
+  --sigeac-button-border: color-mix(in srgb, var(--sigeac-action-warning-ink) 70%, var(--color-institutional-white));
+}
+
+#main-content table .sigeac-btn--secondary {
+  --sigeac-button-bg: var(--color-institutional-blue-soft);
+  --sigeac-button-border: color-mix(in srgb, var(--color-institutional-blue) 70%, var(--color-institutional-white));
+}
+
+/* La función de la acción se expresa por su contexto o variante, nunca por su texto. */
+#main-content .sigeac-page :where(nav button, table button, .sigeac-form-actions button[type="button"]):not(.sigeac-btn) {
+  --sigeac-button-bg: var(--color-institutional-white);
+  --sigeac-button-ink: var(--color-institutional-blue);
+  --sigeac-button-border: var(--sigeac-control-border);
+}
+
+#main-content .sigeac-page button:is([data-remove-file], [data-remove-reference], [data-remove-coverage]) {
+  --sigeac-button-bg: var(--color-institutional-white);
+  --sigeac-button-ink: var(--color-institutional-red);
+  --sigeac-button-border: var(--color-institutional-red);
+}
+
+#main-content :is(button, .sigeac-btn):active:not(:disabled):not([aria-disabled="true"]):not([aria-busy="true"]) {
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+
+#main-content :is(button, .sigeac-btn)[aria-busy="true"],
+#main-content button:has(.animate-spin, .login-spinner) {
+  cursor: progress;
+}
+
+/* Las vistas particulares conservan sus tamaños, sin mayúsculas espaciadas. */
+#main-content table.sigeac-table.sigeac-table-layout thead th {
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+/* Solo controles de datos: no alcanza a los botones del perfil ni de navegación. */
+@media (max-width: 640px), (pointer: coarse) {
+  #main-content :is(.sigeac-page, .users-admin, .conflicts-page, .careers-page, .audit-page) :is(input, select, textarea),
+  #main-content :is(.users-admin, .conflicts-page, .careers-page, .audit-page) :is(input, select, textarea).sigeac-input,
+  #main-content .sigeac-page .sigeac-form-field :is(input:not([type=checkbox]):not([type=radio]), select, textarea) {
+    font-size: 1rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #main-content .sigeac-btn { transition: none; }
+}
+
+@media (forced-colors: active) {
+  :focus-visible,
+  #main-content .sigeac-input:focus-visible,
+  .module-rail :focus-visible,
+  .module-rail .module-item--active:focus-visible {
+    outline-color: Highlight;
+  }
 }

@@ -1,20 +1,24 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, HostListener, ViewChild, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { AccessSessionService } from '../../features/access/data-access/access-session.service';
 import type { CurrentIdentity } from '../../features/access/data-access/access.models';
 import { NAV_MODULES, NavModule } from './app-layout.navigation';
+import { displayLabel } from '../../shared/labels/display-labels';
+import {ToastContainerComponent} from '../../shared/notifications/toast-container.component';
+import {environment} from '../../../environments/environment';
 
 @Component({
   selector: 'sec-app-layout',
   standalone: true,
-  imports: [RouterLink, RouterLinkActive, RouterOutlet],
+  imports: [RouterLink, RouterLinkActive, RouterOutlet, ToastContainerComponent],
   templateUrl: './app-layout.component.html',
   styleUrl: './app-layout.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class AppLayoutComponent {
+  readonly demonstration = environment.demonstration;
   private readonly router = inject(Router);
   readonly session = inject(AccessSessionService);
 
@@ -51,7 +55,7 @@ export class AppLayoutComponent {
     if (identity.assignments.length === 0) {
       return identity.technical ? 'Cuenta técnica' : 'Sin rol asignado';
     }
-    const names = [...new Set(identity.assignments.map((assignment) => assignment.roleName))];
+    const names = [...new Set(identity.assignments.map((assignment) => displayLabel(assignment.roleCode)))];
     return names.length > 1 ? `${names[0]} +${names.length - 1}` : names[0];
   });
 
@@ -68,6 +72,29 @@ export class AppLayoutComponent {
 
   readonly mobileOpen = signal(false);
   readonly profileOpen = signal(false);
+
+  @ViewChild('profileTrigger') private profileTrigger?: ElementRef<HTMLButtonElement>;
+
+  @HostListener('document:click', ['$event'])
+  onDocumentClick(event: MouseEvent): void {
+    if (event.target instanceof Element && !event.target.closest('.app-profile')) {
+      this.profileOpen.set(false);
+    }
+  }
+
+  @HostListener('document:keydown.escape')
+  closeProfile(): void {
+    if (this.profileOpen()) {
+      this.profileOpen.set(false);
+      this.profileTrigger?.nativeElement.focus();
+    }
+  }
+
+  onProfileFocusOut(event: FocusEvent): void {
+    if (!(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null)) {
+      this.profileOpen.set(false);
+    }
+  }
 
   openModule(module: NavModule): void {
     this.mobileOpen.set(false);

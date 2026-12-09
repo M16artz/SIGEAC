@@ -1,143 +1,50 @@
-<section class="access-home" aria-labelledby="access-title">
-  @if (identity(); as identity) {
-    <header
-      class="access-home-header"
-    >
-
-      <div class="access-hero-grid">
-        <div class="access-hero-text">
-          <span
-            class="access-eyebrow"
-          >
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.7"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-              class="h-3.5 w-3.5"
-            >
-              <path d="M12 3.5 19 6.3v5.2c0 4.2-2.9 7.7-7 9-4.1-1.3-7-4.8-7-9V6.3L12 3.5Z M9.2 12l2 2 3.8-4" />
-            </svg>
-            Acceso
-          </span>
-
-          <h1 id="access-title" class="access-hero-title">Acceso y ámbitos autorizados</h1>
-          <p class="access-hero-copy max-w-xl">
-            Consulte las funciones, carreras y ámbitos que tiene habilitados en la sesión actual.
-          </p>
-        </div>
-
-        <div
-          class="access-user-card"
-        >
-          <span
-            class="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-institutional-blue font-display text-sm font-extrabold uppercase text-white"
-          >
-            {{ initials() }}
-          </span>
-          <span class="min-w-0 flex-1">
-            <span class="block truncate text-sm font-semibold text-slate-900">{{ identity.displayName }}</span>
-            <span class="mt-0.5 block truncate text-xs text-slate-500">{{ roleSummary() }}</span>
-          </span>
-          @if (identity.technical) {
-            <span
-              class="shrink-0 rounded-full bg-white px-2.5 py-1 text-[0.65rem] font-semibold uppercase tracking-wide text-institutional-blue"
-            >
-              Técnica
-            </span>
+<section id="inicio" class="access-home access-workspace" aria-labelledby="access-title">
+  @if (identity()) {
+    <div class="access-dashboard">
+    <div class="access-dashboard-main">
+      <header class="access-welcome">
+        <div class="access-heading-copy">
+          <h1 id="access-title" class="access-page-title">Inicio</h1>
+          <p class="access-welcome-name">Le damos la bienvenida, {{ identity()?.displayName }}.</p>
+          <p class="access-page-intro">Consulte sus funciones y gestione los accesos de SIGEAC.</p>
+          @if (quickLinks().length > 0) {
+            <a href="#access-tools" class="access-welcome-link">Ver accesos rápidos</a>
           }
         </div>
-      </div>
-    </header>
-
-    <div class="access-metrics-grid">
-      <article class="sigeac-card access-stat-card access-stat-card--1 p-5">
-        <div class="flex items-start justify-between gap-4">
-          <div class="min-w-0">
-            <span class="block text-[0.68rem] font-semibold uppercase tracking-[0.16em] text-slate-400">
-              Funciones asignadas
-            </span>
-            <p class="access-card-value">{{ roleCount() }}</p>
-          </div>
-          <span class="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-institutional-blue-soft text-institutional-blue">
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.7"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-              class="h-5 w-5"
-            >
-              <path d="M4 8.5h16v11H4Z M9 8.5V6.5h6v2 M4 13h16 M10 13v2h4v-2" />
-            </svg>
-          </span>
+        <svg class="access-academic-art" viewBox="0 0 180 140" fill="none" aria-hidden="true" focusable="false">
+          <path class="academic-paper" d="M24 36h53l13 9 13-9h53v87h-53l-13 7-13-7H24Z"/>
+          <path d="M90 45v85M37 55h26M37 68h33M37 81h26M37 94h33M108 69h33M108 82h26M108 95h33"/>
+          <path class="academic-cap" d="m90 10 47 18-47 18-47-18 47-18Z M62 36v15c18 12 38 12 56 0V36M137 28v28"/>
+          <circle class="academic-accent" cx="137" cy="60" r="4"/>
+        </svg>
+      </header>
+      <dl class="access-session-summary" aria-label="Resumen de la sesión actual">
+        <div class="access-session-stat">
+          <dt class="access-stat-label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M22 21v-2a4 4 0 0 0-3-3.9"/><circle cx="9" cy="7" r="4"/><path d="M16 3a4 4 0 0 1 0 8"/></svg>Usuarios registrados</dt>
+          <dd class="access-card-value" [attr.aria-busy]="usersCount().state === 'loading'">{{ usersCount().state === 'loading' ? '…' : (usersCount().value ?? 'N/D') }}</dd>
+          <dd class="access-card-copy">{{ usersCount().state === 'ready' ? 'Total del registro de usuarios.' : usersCount().state === 'loading' ? 'Consultando el registro…' : usersCount().state === 'error' ? 'No se pudo consultar.' : 'No disponible para esta sesión.' }}</dd>
         </div>
-        <p class="access-card-copy">Funciones distintas con vigencia en la sesión.</p>
-      </article>
-
-      <article class="sigeac-card access-stat-card access-stat-card--2 p-5">
-        <div class="flex items-start justify-between gap-4">
-          <div class="min-w-0">
-            <span class="block text-[0.68rem] font-semibold uppercase tracking-[0.16em] text-slate-400">
-              Ámbitos autorizados
-            </span>
-            <p class="access-card-value">{{ scopeCount() }}</p>
-          </div>
-          <span class="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-institutional-blue-soft text-institutional-blue">
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.7"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-              class="h-5 w-5"
-            >
-              <path d="M12 3 20.5 7.5 12 12 3.5 7.5 12 3Z M3.5 12 12 16.5 20.5 12 M3.5 16.5 12 21l8.5-4.5" />
-            </svg>
-          </span>
+        <div class="access-session-stat">
+          <dt class="access-stat-label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5H5v16h14V5h-4M9 3h6v4H9ZM8 14l3 3 5-6"/></svg>Funciones asignadas</dt>
+          <dd class="access-card-value">{{ assignments().length }}</dd>
+          <dd class="access-card-copy">En su sesión, {{ roleCount() }} {{ roleCount() === 1 ? 'función distinta' : 'funciones distintas' }}.</dd>
         </div>
-        <p class="access-card-copy">Combinaciones de carrera, proceso e indicador.</p>
-      </article>
-
-      <article class="sigeac-card access-stat-card access-stat-card--3 p-5">
-        <div class="flex items-start justify-between gap-4">
-          <div class="min-w-0">
-            <span class="block text-[0.68rem] font-semibold uppercase tracking-[0.16em] text-slate-400">
-              Carreras asignadas
-            </span>
-            <p class="access-card-value">{{ careerCount() }}</p>
-          </div>
-          <span class="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-institutional-blue-soft text-institutional-blue">
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.7"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-              class="h-5 w-5"
-            >
-              <path d="M3 9.5 12 5l9 4.5-9 4.5-9-4.5Z M6.5 11.6V16c0 1.4 2.5 2.6 5.5 2.6s5.5-1.2 5.5-2.6v-4.4 M21 9.5V14" />
-            </svg>
-          </span>
+        <div class="access-session-stat">
+          <dt class="access-stat-label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 9 10-5 10 5-10 5L2 9ZM6 11v6c4 3 8 3 12 0v-6M22 9v8"/></svg>Carreras configuradas</dt>
+          <dd class="access-card-value" [attr.aria-busy]="configuredCareers().state === 'loading'">{{ configuredCareers().state === 'loading' ? '…' : (configuredCareers().value ?? 'N/D') }}</dd>
+          <dd class="access-card-copy">{{ configuredCareers().state === 'ready' ? 'En su catálogo autorizado.' : configuredCareers().state === 'loading' ? 'Consultando el catálogo…' : configuredCareers().state === 'error' ? 'No se pudo consultar.' : 'Catálogo no disponible en esta sesión.' }}</dd>
         </div>
-        <p class="access-card-copy">Carreras con al menos una función asignada.</p>
-      </article>
-    </div>
+      </dl>
+      @if (usersCount().state === 'error' || configuredCareers().state === 'error' || (!identity()?.technical && configuredCareers().state === 'unavailable')) {
+        <p class="access-count-feedback" role="status">Algunos indicadores no están disponibles. <button type="button" (click)="retryCounts()">Volver a consultar</button></p>
+      }
 
-    <section class="access-data-section" aria-labelledby="assignments-title">
-      <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+    <section class="access-panel access-assignments" aria-labelledby="assignments-title">
+      <div class="access-section-heading">
         <div>
-          <h2 id="assignments-title" class="access-section-title">Asignaciones vigentes</h2>
-          <p class="access-section-copy">Funciones y ámbitos de la sesión actual.</p>
+          <h2 id="assignments-title" class="access-section-title">Tus asignaciones</h2>
+          <p class="access-section-copy">Consulta el ámbito y la vigencia de cada función.</p>
+          <p class="access-scope-summary">{{ scopeCount() }} {{ scopeCount() === 1 ? 'ámbito' : 'ámbitos' }} en {{ careerCount() }} {{ careerCount() === 1 ? 'carrera asignada' : 'carreras asignadas' }}.</p>
         </div>
         <span class="sigeac-badge self-start sm:self-auto">
           {{ assignments().length }} {{ assignments().length === 1 ? 'registro' : 'registros' }}
@@ -145,7 +52,7 @@
       </div>
 
       @if (assignments().length === 0) {
-        <div class="sigeac-card mt-4 flex flex-col items-center gap-3 px-6 py-12 text-center">
+        <div class="sigeac-empty">
           <span class="grid h-12 w-12 place-items-center rounded-2xl bg-institutional-blue-soft text-institutional-blue">
             <svg
               viewBox="0 0 24 24"
@@ -163,9 +70,8 @@
           <p class="access-section-copy">No tiene asignaciones funcionales vigentes.</p>
         </div>
       } @else {
-        <div class="sigeac-card access-table-wrap mt-4 overflow-hidden">
-          <div class="overflow-x-auto">
-            <table class="sigeac-table min-w-[58rem]">
+          <div class="sigeac-table-scroll" tabindex="0" role="region" aria-labelledby="assignments-title">
+            <table class="sigeac-table sigeac-table-layout sigeac-table-layout--scopes">
               <caption class="sr-only">Funciones y ámbitos vigentes de la sesión actual</caption>
               <thead>
                 <tr>
@@ -181,41 +87,32 @@
                 @for (assignment of assignments(); track assignment.id) {
                   <tr>
                     <td>
-                      <span class="block text-sm font-semibold text-slate-800">{{ assignment.roleName }}</span>
-                      <span class="mt-1 block text-[0.68rem] uppercase tracking-[0.08em] text-slate-400">
-                        {{ assignment.roleCode }}
-                      </span>
+                      <span class="block text-sm font-semibold text-institutional-blue">{{ (assignment.roleName || assignment.roleCode) | displayLabel }}</span>
                     </td>
                     <td>
-                      <span class="block break-all text-[0.72rem] leading-relaxed text-slate-500">
-                        {{ assignment.careerId }}
-                      </span>
+                      {{ names.career(assignment.careerId) }}
                     </td>
                     <td>
                       @if (assignment.processId) {
-                        <span class="block break-all text-[0.72rem] leading-relaxed text-slate-500">
-                          {{ assignment.processId }}
-                        </span>
+                        {{ names.process(assignment.processId) }}
                       } @else {
                         <span class="sigeac-badge sigeac-badge--muted">Todos</span>
                       }
                     </td>
                     <td>
                       @if (assignment.indicatorId) {
-                        <span class="block break-all text-[0.72rem] leading-relaxed text-slate-500">
-                          {{ assignment.indicatorId }}
-                        </span>
+                        {{ names.indicator(assignment.indicatorId) }}
                       } @else {
                         <span class="sigeac-badge sigeac-badge--muted">Todos</span>
                       }
                     </td>
                     <td>
-                      <time class="whitespace-nowrap text-sm text-slate-600" [attr.datetime]="assignment.validFrom">
+                      <time class="text-sm text-slate-600" [attr.datetime]="assignment.validFrom">
                         {{ formatDate(assignment.validFrom) }}
                       </time>
                     </td>
                     <td>
-                      <time class="whitespace-nowrap text-sm text-slate-600" [attr.datetime]="assignment.validTo">
+                      <time class="text-sm text-slate-600" [attr.datetime]="assignment.validTo">
                         {{ formatDate(assignment.validTo) }}
                       </time>
                     </td>
@@ -224,24 +121,46 @@
               </tbody>
             </table>
           </div>
-        </div>
       }
     </section>
+    </div>
 
-    @if (quickLinks().length > 0) {
-      <section class="access-links-section" aria-labelledby="quick-links-title">
-        <div>
-          <h2 id="quick-links-title" class="access-section-title">Accesos rápidos</h2>
-          <p class="access-section-copy">Administre identidades, excepciones y trazabilidad del acceso.</p>
+    <div class="access-dashboard-side">
+      <section class="access-panel access-calendar" aria-labelledby="calendar-title">
+        <div class="access-section-heading"><h2 id="calendar-title" class="access-section-title">Calendario</h2><span class="access-calendar-note">Informativo</span></div>
+        <div class="access-calendar-nav">
+          <button type="button" aria-label="Mes anterior" (click)="changeMonth(-1)" [disabled]="shownMonth() <= 1200"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg></button>
+          <p id="calendar-month" aria-live="polite" aria-atomic="true">{{ monthLabel() }}</p>
+          <button type="button" aria-label="Mes siguiente" (click)="changeMonth(1)" [disabled]="shownMonth() >= 119999"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 6 6 6-6 6"/></svg></button>
+        </div>
+        <table class="access-calendar-grid" aria-labelledby="calendar-title calendar-month">
+          <thead><tr>@for (weekday of weekdays; track weekday; let index = $index) {<th scope="col"><abbr [title]="weekdayNames[index]"><span class="calendar-weekday-long">{{ weekday }}</span><span class="calendar-weekday-short">{{ shortWeekdays[index] }}</span></abbr></th>}</tr></thead>
+          <tbody>
+            @for (week of calendarWeeks(); track $index) {
+              <tr>@for (date of week; track $index) {
+                <td>@if (date) {<time [attr.datetime]="date.iso" [attr.aria-current]="date.current ? 'date' : null" [class.calendar-today]="date.current">{{ date.day }}</time>}</td>
+              }</tr>
+            }
+          </tbody>
+        </table>
+        <p class="access-calendar-today">Hoy, {{ todayLabel() }}</p>
+      </section>
+
+      <section id="access-tools" class="access-panel access-quick-links" aria-labelledby="quick-links-title">
+        <div class="access-section-heading">
+          <div>
+            <h2 id="quick-links-title" class="access-section-title">Accesos rápidos</h2>
+            <p class="access-section-copy">Accesos disponibles según tus funciones.</p>
+          </div>
         </div>
 
         <div class="access-links-grid">
           @for (link of quickLinks(); track link.path) {
             <a
               [routerLink]="link.path"
-              class="sigeac-card access-link-card group flex items-start gap-4 p-5 transition duration-200"
+              class="access-link-card"
             >
-              <span class="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-institutional-blue-soft text-institutional-blue">
+              <span class="access-link-icon">
                 <svg
                   viewBox="0 0 24 24"
                   fill="none"
@@ -255,27 +174,19 @@
                   <path [attr.d]="link.icon" />
                 </svg>
               </span>
-              <span class="min-w-0 flex-1">
+              <span class="access-link-copy">
                 <span class="access-card-title block">{{ link.title }}</span>
                 <span class="access-card-copy block">{{ link.description }}</span>
               </span>
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.8"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-                class="mt-1 h-4 w-4 shrink-0 text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-institutional-blue"
-              >
-                <path d="M5 12h14 M13 6l6 6-6 6" />
-              </svg>
             </a>
           }
         </div>
+        @if (quickLinks().length === 0) {
+          <p class="access-section-copy">No hay herramientas de administración disponibles para sus funciones.</p>
+        }
       </section>
-    }
+    </div>
+    </div>
   } @else {
     <div class="sigeac-card px-6 py-10 text-center">
       <p class="access-section-copy">Cargando identidad…</p>

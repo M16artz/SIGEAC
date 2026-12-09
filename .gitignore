@@ -1,13 +1,12 @@
 
 /.quarto/
 **/*.quarto_ipynb
-
 # Dependencias y archivos generados
 /frontend/node_modules/
 /frontend/dist/
 /frontend/.angular/
 /backend/target/
-_site/
+/_site/
 
 # Artefactos temporales de Playwright; la evidencia PNG se conserva.
 /tests/acceptance/results/playwright-artifacts/
