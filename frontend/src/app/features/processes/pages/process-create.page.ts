@@ -1,13 +1,16 @@
-import {ChangeDetectionStrategy, Component, OnInit, signal} from '@angular/core';
+import {ChangeDetectionStrategy, Component, OnInit, inject, signal} from '@angular/core';
+import {NotificationService} from '../../../shared/notifications/notification.service';
 import {FormsModule} from '@angular/forms';
 import {RouterLink} from '@angular/router';
 import {ProcessApi, ProcessView} from '../data-access/process-api.service';
 import {Career, CareerApi} from '../../careers/data-access/career-api.service';
+import {DisplayLabelPipe} from '../../../shared/labels/display-label.pipe';
+import {environment} from '../../../../environments/environment';
 
 @Component({
   selector: 'sec-process-create',
   standalone: true,
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, DisplayLabelPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="sigeac-page sigeac-page--balanced">
@@ -19,13 +22,13 @@ import {Career, CareerApi} from '../../careers/data-access/career-api.service';
     <section class="sigeac-page-body">
     @if (processes().length > 0) {
       <div class="sigeac-table-scroll" tabindex="0" role="region" aria-label="Procesos visibles">
-      <table>
+      <table class="sigeac-table-layout sigeac-table-layout--processes">
         <caption>Procesos visibles en su ámbito</caption>
         <thead><tr><th scope="col">Código</th><th scope="col">Nombre</th><th scope="col">Estado</th><th scope="col">Acción</th></tr></thead>
         <tbody>
           @for (item of processes(); track item.id) {
-            <tr><td>{{item.code}}</td><td>{{item.name}}</td><td>{{item.state}}</td>
-              <td><a [routerLink]="[item.id]">Abrir</a></td></tr>
+            <tr><td>{{item.code}}</td><td>{{item.name}}</td><td>{{item.state | displayLabel}}</td>
+              <td><a class="sigeac-btn sigeac-btn--success-soft sigeac-btn--sm" [routerLink]="[item.id]">Abrir</a></td></tr>
           }
         </tbody>
       </table>
@@ -52,7 +55,7 @@ import {Career, CareerApi} from '../../careers/data-access/career-api.service';
       </div>
     </form>
     @if (created(); as process) {
-      <p role="status">{{process.code}} · {{process.state}} · modelo v{{process.modelVersionNumber}}</p>
+      <p role="status">{{process.code}} · {{process.state | displayLabel}} · modelo v{{process.modelVersionNumber}}</p>
       <a [routerLink]="[process.id]">Administrar proceso</a>
     }
     @if (error()) { <p role="alert">{{error()}}</p> }
@@ -61,11 +64,12 @@ import {Career, CareerApi} from '../../careers/data-access/career-api.service';
   `
 })
 export class ProcessCreatePage implements OnInit {
+  private readonly notifications = inject(NotificationService);
   careerId = '';
   careerQuery = '';
   readonly careers = signal<readonly Career[]>([]);
-  code = 'PROC-SYN-1';
-  name = 'Proceso sintético';
+  code = environment.demonstration ? 'PROC-SYN-1' : '';
+  name = environment.demonstration ? 'Proceso sintético' : '';
   start = '2026-01-01';
   end = '2026-12-31';
   modelVersionId = '';
@@ -91,8 +95,8 @@ export class ProcessCreatePage implements OnInit {
       careerId: this.careerId, code: this.code, name: this.name,
       periodStart: this.start, periodEnd: this.end, modelVersionId: this.modelVersionId
     }).subscribe({
-      next: process => { this.created.set(process); this.load(); },
-      error: () => this.error.set('No fue posible crear el proceso.')
+      next: process => { this.created.set(process); this.notifications.success('Proceso creado', 'El proceso está disponible para preparar su planificación.'); this.load(); },
+      error: () => this.notifications.error('No se pudo crear el proceso', 'Revise los datos, las fechas y sus permisos.')
     });
   }
 }

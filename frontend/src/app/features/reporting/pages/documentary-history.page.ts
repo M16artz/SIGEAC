@@ -1,4 +1,5 @@
 import {ChangeDetectionStrategy, Component, DestroyRef, OnDestroy, OnInit, inject, signal} from '@angular/core';
+import {NotificationService} from '../../../shared/notifications/notification.service';
 import {DatePipe, DecimalPipe} from '@angular/common';
 import {FormsModule} from '@angular/forms';
 import {ActivatedRoute, RouterLink} from '@angular/router';
@@ -7,10 +8,12 @@ import {Subscription, switchMap, throwError} from 'rxjs';
 import {ApiProblemError} from '../../../core/http/api-client';
 import {ProcessApi, ProcessView} from '../../processes/data-access/process-api.service';
 import {DocumentarySnapshotPage, DocumentarySnapshotView, ReportingApi} from '../data-access/reporting-api.service';
+import {DisplayLabelPipe} from '../../../shared/labels/display-label.pipe';
+import {EvidenceReferenceComponent} from '../../../shared/labels/evidence-reference.component';
 
 @Component({
   selector: 'sec-documentary-history', standalone: true,
-  imports: [DatePipe, DecimalPipe, FormsModule, RouterLink],
+  imports: [DatePipe, DecimalPipe, FormsModule, RouterLink, DisplayLabelPipe, EvidenceReferenceComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="sigeac-page sigeac-page--balanced">
@@ -29,7 +32,6 @@ import {DocumentarySnapshotPage, DocumentarySnapshotView, ReportingApi} from '..
         }
       </select>
       @if (error()) { <p role="alert">{{error()}}</p> }
-      @if (message()) { <p role="status">{{message()}}</p> }
       @if (processId) {
         <form (ngSubmit)="create()" class="sigeac-form-layout"><div class="sigeac-form-grid">
           <div class="sigeac-form-field sigeac-form-wide"><label for="snapshot-reason">Motivo del corte</label>
@@ -40,7 +42,7 @@ import {DocumentarySnapshotPage, DocumentarySnapshotView, ReportingApi} from '..
       }
       @if (history(); as page) {
         <div class="sigeac-table-scroll" tabindex="0" role="region" aria-label="Cortes documentales guardados">
-        <table>
+        <table class="sigeac-table-layout sigeac-table-layout--documentary-history">
           <caption>Cortes guardados del proceso autorizado</caption>
           <thead><tr><th scope="col">Fecha</th><th scope="col">Motivo</th><th scope="col">Acción</th></tr></thead>
           <tbody>
@@ -63,7 +65,7 @@ import {DocumentarySnapshotPage, DocumentarySnapshotView, ReportingApi} from '..
           <h3 id="saved-snapshot-title">Corte guardado · {{snapshot.header.createdAt | date:'medium'}}</h3>
           <p>{{snapshot.header.reason}}</p>
           <p>Huella SHA-256: <code>{{snapshot.header.sha256}}</code></p>
-          <p>Regla de cálculo: {{snapshot.data.progress.formulaVersion}}</p>
+          <p>Regla de cálculo: {{snapshot.data.progress.formulaVersion | displayLabel}}</p>
           @if (snapshot.data.progress.requiredSourceTotal > 0) {
             <p>Recopilación: {{(100 * snapshot.data.progress.registeredSourceTotal / snapshot.data.progress.requiredSourceTotal) | number:'1.2-2'}} %
               ({{snapshot.data.progress.registeredSourceTotal}} / {{snapshot.data.progress.requiredSourceTotal}}).</p>
@@ -78,7 +80,7 @@ import {DocumentarySnapshotPage, DocumentarySnapshotView, ReportingApi} from '..
               <li>{{source.code}} · {{source.name}} · {{source.applicable ? (source.required ? 'Obligatoria' : 'Opcional') : 'Excluida'}}
                 <ul>
                   @for (coverage of source.coverages; track coverage.versionId) {
-                    <li>Versión {{coverage.versionId}} · Decisión {{coverage.decisionId ?? 'pendiente de revisión'}}</li>
+                     <li><a [routerLink]="['/evidence/versions', coverage.versionId]"><sec-evidence-reference [versionId]="coverage.versionId" /></a> · {{coverage.decisionId ? 'Con decisión documental' : 'Pendiente de revisión'}}</li>
                   }
                 </ul>
               </li>
@@ -91,6 +93,7 @@ import {DocumentarySnapshotPage, DocumentarySnapshotView, ReportingApi} from '..
   `
 })
 export class DocumentaryHistoryPage implements OnInit, OnDestroy {
+  private readonly notifications = inject(NotificationService);
   private readonly api = inject(ReportingApi);
   private readonly processApi = inject(ProcessApi);
   private readonly destroyRef = inject(DestroyRef);
@@ -176,9 +179,11 @@ export class DocumentaryHistoryPage implements OnInit, OnDestroy {
         this.load();
         this.selected.set(snapshot);
         this.message.set('Corte guardado. El proceso continúa activo.');
+        this.notifications.success('Corte guardado', 'El proceso continúa activo.');
       },
       error: error => {
         this.creating.set(false);
+        this.notifications.error('No se pudo guardar el corte', 'Verifique que el proceso esté activo y tenga permiso sobre el proceso completo.');
         this.history.set(null);
         this.selected.set(null);
         this.error.set(error instanceof ApiProblemError && error.problem.status === 412

@@ -6,11 +6,13 @@ import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {Subscription} from 'rxjs';
 import {ProcessApi, ProcessView} from '../../processes/data-access/process-api.service';
 import {DocumentaryProgressView, ReportingApi} from '../data-access/reporting-api.service';
+import {displayLabel} from '../../../shared/labels/display-labels';
+import {EvidenceReferenceComponent} from '../../../shared/labels/evidence-reference.component';
 
 @Component({
   selector: 'sec-documentary-dashboard',
   standalone: true,
-  imports: [FormsModule, DatePipe, DecimalPipe, RouterLink],
+  imports: [FormsModule, DatePipe, DecimalPipe, RouterLink, EvidenceReferenceComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="sigeac-page sigeac-page--balanced">
@@ -53,7 +55,7 @@ import {DocumentaryProgressView, ReportingApi} from '../data-access/reporting-ap
           Revisión = fuentes con cardinalidad aceptada / fuentes obligatorias aplicables × 100.</p>
         @if (sourceId) { <button type="button" (click)="focusSource('')">Ver todas las fuentes</button> }
         <div class="sigeac-table-scroll" tabindex="0" role="region" aria-label="Fuentes del ámbito autorizado">
-        <table>
+        <table class="sigeac-table-layout sigeac-table-layout--documentary-sources">
           <caption>Fuentes del ámbito autorizado</caption>
           <thead><tr><th scope="col">Fuente</th><th scope="col">Aplicabilidad</th>
             <th scope="col">Cardinalidad mínima</th><th scope="col">Coberturas vigentes</th></tr></thead>
@@ -66,7 +68,7 @@ import {DocumentaryProgressView, ReportingApi} from '../data-access/reporting-ap
                 <td>
                   @if (source.coverages.length === 0) { Sin remisiones }
                   @for (coverage of source.coverages; track coverage.versionId) {
-                    <p>Versión {{coverage.versionId}} · {{outcomeLabel(coverage.outcome)}}</p>
+                    <p><a [routerLink]="['/evidence/versions', coverage.versionId]"><sec-evidence-reference [versionId]="coverage.versionId" /></a> · {{outcomeLabel(coverage.outcome)}}</p>
                   }
                 </td>
               </tr>
@@ -137,9 +139,6 @@ export class DocumentaryDashboardPage implements OnInit, OnDestroy {
   }
 
   outcomeLabel(outcome: string): string {
-    const labels: Record<string, string> = {
-      ACCEPTED: 'Aceptada', OBSERVED: 'Observada', REJECTED: 'Rechazada', PENDING_REVIEW: 'Pendiente de revisión'
-    };
-    return labels[outcome] ?? 'Pendiente de revisión';
+    return displayLabel(outcome, 'coverage');
   }
 }

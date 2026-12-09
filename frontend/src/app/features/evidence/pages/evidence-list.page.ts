@@ -4,11 +4,12 @@ import {RouterLink} from '@angular/router';
 import {ProcessApi, ProcessView} from '../../processes/data-access/process-api.service';
 import {EvidenceApi} from '../data-access/evidence-api.service';
 import {EvidenceView} from '../data-access/evidence.models';
+import {DisplayLabelPipe} from '../../../shared/labels/display-label.pipe';
 
 @Component({
   selector: 'sec-evidence-list',
   standalone: true,
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, DisplayLabelPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="sigeac-page sigeac-page--balanced">
@@ -35,7 +36,7 @@ import {EvidenceView} from '../data-access/evidence.models';
         <p role="status">No hay evidencias en el proceso seleccionado.</p>
       } @else if (items().length > 0) {
         <div class="sigeac-table-scroll" tabindex="0" role="region" aria-label="Evidencias del proceso">
-        <table>
+        <table class="sigeac-table-layout sigeac-table-layout--evidence">
           <caption>Evidencias visibles en su ámbito vigente</caption>
           <thead><tr><th scope="col">Título</th><th scope="col">Versión</th><th scope="col">Estado</th><th scope="col">Acciones</th></tr></thead>
           <tbody>
@@ -43,9 +44,9 @@ import {EvidenceView} from '../data-access/evidence.models';
               <tr>
                 <td>{{item.latestVersion.title}}</td>
                 <td>{{item.latestRevisionNumber}}</td>
-                <td>{{item.latestVersion.status}}</td>
-                <td><a [routerLink]="['versions', item.latestVersion.id, 'edit']">Editar</a>
-                  <a [routerLink]="['versions', item.latestVersion.id]">Cobertura</a></td>
+                <td>{{item.latestVersion.status | displayLabel}}</td>
+                <td><div class="sigeac-table-actions"><a class="sigeac-btn sigeac-btn--warning-soft sigeac-btn--sm" [routerLink]="['versions', item.latestVersion.id, 'edit']">Editar</a>
+                  <a class="sigeac-btn sigeac-btn--success-soft sigeac-btn--sm" [routerLink]="['versions', item.latestVersion.id]">Cobertura</a></div></td>
               </tr>
             }
           </tbody>

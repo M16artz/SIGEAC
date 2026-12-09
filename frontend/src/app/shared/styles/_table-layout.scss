@@ -1,0 +1,111 @@
+@use 'sass:list';
+
+/* Anchos según la función de las columnas, no según la longitud del primer
+   registro. Las tablas densas desplazan dentro de su contenedor, no la página. */
+$layouts: (
+  users: (52rem, (48%, 18%, 34%)),
+  assignments: (44rem, (20%, 18%, 17%, 17%, 16%, 12%)),
+  scopes: (28rem, (18%, 22%, 15%, 15%, 15%, 15%)),
+  careers: (60rem, (9%, 19%, 13%, 15%, 14%, 30%)),
+  career-history: (54rem, (13%, 12%, 23%, 17%, 17%, 18%)),
+  units: (52rem, (14%, 30%, 20%, 36%)),
+  audit: (42rem, (18%, 34%, 20%, 28%)),
+  processes: (36rem, (19%, 36%, 25%, 20%)),
+  activities: (42rem, (30%, 22%, 26%, 22%)),
+  evidence: (38rem, (43%, 12%, 22%, 23%)),
+  coverage: (56rem, (25%, 15%, 14%, 15%, 17%, 14%)),
+  structured: (56rem, (23%, 17%, 16%, 10%, 18%, 16%)),
+  review-inbox: (46rem, (32%, 11%, 23%, 14%, 20%)),
+  review-history: (54rem, (22%, 18%, 21%, 13%, 26%)),
+  documentary-history: (38rem, (25%, 49%, 26%)),
+  documentary-sources: (48rem, (30%, 19%, 17%, 34%))
+);
+
+#main-content {
+  :is(.sigeac-table-scroll, .audit-events-scroll) {
+    box-sizing: border-box;
+    container: table-region / inline-size;
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+  }
+
+  table.sigeac-table-layout {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: separate;
+    border-spacing: 0;
+    line-height: 1.5;
+
+    > thead > tr > th,
+    > tbody > tr > :is(th, td) {
+      box-sizing: border-box;
+      padding: .875rem 1rem;
+      text-align: left;
+      vertical-align: middle;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+
+    > thead > tr > th { font-size: .875rem; font-weight: 700; line-height: 1.4; }
+
+    /* En celdas de tabla, height establece un mínimo: las filas pueden crecer. */
+    > tbody > tr > :is(th, td) { height: 3.25rem; }
+
+    .sigeac-badge {
+      box-sizing: border-box;
+      max-width: 100%;
+      white-space: normal;
+    }
+
+    :is(.users-actions, .careers-actions, .sigeac-table-actions) {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: .625rem;
+    }
+
+    :is(button, .sigeac-btn) {
+      max-width: 100%;
+      margin: 0;
+      min-height: 2.75rem;
+      font-size: .875rem;
+      white-space: normal;
+      overflow-wrap: normal;
+      flex-shrink: 0;
+      svg { flex-shrink: 0; }
+    }
+
+    /* Los controles pueden pasar de fila, pero no partir palabras ni iconos. */
+    :is(.users-actions, .careers-actions, .sigeac-table-actions) :is(button, .sigeac-btn) { white-space: nowrap; }
+
+    /* Las listas de resultados no añaden márgenes verticales a cada fila. */
+    td > :is(p, ul, ol) { margin: .25rem 0; }
+  }
+
+  /* Compact six-column session ledger: no pinned cells, no second table layout.
+     Keep every value visible; only narrow containers need horizontal scrolling. */
+  table.sigeac-table-layout.sigeac-table-layout--scopes {
+    > thead > tr > th, > tbody > tr > td { padding: .75rem .375rem; }
+    time { white-space: normal; font-size: inherit; }
+  }
+  @container table-region (max-width: 40rem) {
+    table.sigeac-table-layout--scopes { font-size: .8125rem; }
+  }
+
+  @media (max-width: 640px), (pointer: coarse) {
+    table.sigeac-table-layout :is(button, .sigeac-btn) { min-height: 3rem; }
+  }
+
+  @each $name, $layout in $layouts {
+    table.sigeac-table-layout.sigeac-table-layout--#{$name} {
+      min-width: list.nth($layout, 1);
+      @for $index from 1 through list.length(list.nth($layout, 2)) {
+        > thead > tr > th:nth-child(#{$index}) {
+          width: list.nth(list.nth($layout, 2), $index);
+        }
+      }
+    }
+  }
+}
