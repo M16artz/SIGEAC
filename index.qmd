@@ -1,0 +1,18 @@
+---
+title: "SIGEAC · Documentación técnica SEC-UNL"
+---
+
+SEC-UNL apoya la autoevaluación de carreras mediante modelos versionados,
+evidencias y decisiones trazables. Distingue recopilación, revisión documental,
+valoración académica y acreditación externa.
+
+Empiece por la [guía de lectura](docs/audit/index.qmd) y el
+[contexto y alcance](docs/audit/context.qmd). Para ejecutar el sistema consulte
+[operación](docs/audit/operation.qmd); para evaluar la entrega consulte
+[cumplimiento](docs/audit/compliance.qmd) e [informe final](docs/audit/report.qmd).
+
+Los requisitos, planes y tareas conservan sus fuentes originales. Los
+resultados históricos se presentan con su fecha; no se confunden con las
+[verificaciones actuales](docs/audit/validation.qmd).
+
+Actualización del 8 de noviembre: [contrato de respuesta y controles HTTP](docs/api/response-contract.qmd) y [resultados ejecutados](tests/acceptance/results/api-response-hardening.md).

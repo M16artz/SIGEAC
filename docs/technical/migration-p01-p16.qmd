@@ -1,0 +1,243 @@
+# Transición de contratos y datos P01–P16
+
+**Estado**: D1 verificado en PostgreSQL descartable. D3 cuenta con migracion, persistencia y recorrido Edge comprobados con PostgreSQL 18.4 y datos sinteticos. No se han migrado bases institucionales.
+
+**Corrección implementada el 2026-10-21**: V007 amplía estados y transforma borradores históricos a preparación, sin inventar autorizaciones para procesos activos legados. Se comprueba en PostgreSQL desechable mediante `ProcessPreparationMigrationTest`; no es el despliegue institucional ni completa V010. El adaptador inicial usa `ProcessStartAuthorizationCommand/View` en el contrato común; `DecisionInput` de 005 sigue planificado. Véase [revisión de implementación](../testing/implementation-review.md).
+
+## Prerrequisitos y decisión de compatibilidad
+
+1. Identificar el contrato y la revisión actualmente ejecutables en el entorno objetivo.
+2. Leer el historial Flyway de ese entorno, con acceso de solo lectura, y comparar versiones/checksums con el repositorio. Documentar la revisión inspeccionada.
+3. Comparar las operaciones objetivo de 005 con el contrato común y los de 001–004; clasificar adición compatible, ruptura de esquema o diferencia pendiente.
+4. Confirmar qué tareas de 004 (carga, referencias, remisión, descarga, sucesión, reconciliación) tienen evidencia ejecutada. Los marcadores de tareas no sustituyen esa evidencia.
+5. Para cada ruptura, definir adaptación de cliente, período de transición y versión de endpoint. No asumir que cambiar el número de OpenAPI migra clientes.
+
+## Reserva propuesta de migraciones
+
+V001–V007 se conservan sin cambios. V008 corresponde al catálogo de carreras;
+004/T051 reserva **V011__evidence_immutability.sql**, después de modelos y gobierno
+de procesos y antes de las coberturas de fuentes. Se descarta la reserva antigua
+V020–V029: habría dejado migraciones prerrequisito inferiores pendientes después
+de aplicar D1. La numeración siguiente es estrictamente ascendente; no se habilita
+`out-of-order` ni se usa `repair` para eludir validaciones.
+
+| Reserva | Entrega | Contenido |
+|---|---|---|
+| V008 | D1 | Unidades académicas, carrera y relaciones históricas |
+| V009 | D2 | Procedencia, aplicabilidad, jerarquía flexible, fuentes y reglas |
+| V010 | D3 | Autorizaciones, estados, equipos, actividades y planificación |
+| V011 | D4 / 004 | Inmutabilidad de evidencias remitidas, antes de coberturas |
+| V012 | D4 | Coberturas, no aplicabilidad y modalidades de fuente |
+| V013 | D4 | Snapshots de evidencia estructurada (implementada) |
+| V014 | D3 / integracion D2 | Vinculos normativos contra indicadores del snapshot versionado (implementada) |
+| V015 | D5 | Revisiones append-only y decisiones por cobertura |
+| V016 | D6 | Metricas, cortes y cierre de fase documental |
+| V017 | D7/P12 | Variables, calculos, valoraciones y conciliacion |
+| V018 | D7/P13-P14 | Hallazgos, informes y aprobaciones |
+| V019 | D8/P15 | Planes, acciones, avances y verificacion |
+| V020 | D8/P16 | Cierre integral, snapshots y archivo |
+
+La numeración se confirma en T005 antes de crear los archivos. Si una versión reservada ya existe/aplica, asignar una nueva versión libre y actualizar plan/tareas. No editar checksums históricos, borrar registros Flyway ni crear migraciones vacías para llenar saltos.
+
+## Compatibilidad de contrato adoptada
+
+La [decisión ADR-0018](../adr/0018-catalog-contract-migration-compatibility.md) conserva
+las rutas y DTO existentes bajo `/api/v1`. D1 añade allí su catálogo, con definiciones
+canónicas compartidas mediante `$ref` desde el contrato común al de 005. El resto del
+contrato de 005 usa `/api/v2` como destino **planificado**, no como API disponible.
+
+| Familia | Diferencia detectada | Resolución |
+|---|---|---|
+| Carreras/unidades | No existía API; se requieren `data`, `revision>=1` y páginas con `totalElements` | Adición v1; historial paginado, ETag fuerte y estados `ACTIVE/DISABLED`. |
+| Modelos | DTO legado de nombre/descripción, jerarquía rígida y escala/fórmula global frente a procedencia/nodos/fuentes/reglas por indicador | Conservar v1; nueva estructura v2 en D2, sin traducir una fórmula documental en académica. |
+| Procesos/autorizaciones | DTO plano y autorizacion inicial frente a registro completo de decisiones | Conservar v1 y su auditoria. Se documenta la procedencia ya exigida por suspension/reanudacion/reapertura; el registro completo v2 permanece planificado. |
+| Asignaciones | Persona/funcion frente a persona o equipo y planificacion | Se mantiene el cuerpo v1 legado con `identityId`; `userId` es alias aditivo y `teamId` una alternativa excluyente. El DTO de acceso `AssignmentCommand` permanece separado de `ProcessAssignmentCommand`. Contrato completo v2 aun planificado. |
+| Coberturas, revisión y métricas | La evidencia ligada a indicadores no demuestra cobertura de fuentes | Nuevas operaciones objetivo v2; completar antes los contratos v1 de 004 sin romperlos. |
+| Valoraciones, informes, mejora y archivo | Esquemas de decisión/versionado más estrictos que los contratos iniciales | Destino v2 planificado; no se presentan como implementados en D1. |
+
+`node scripts/check-contract-compatibility.mjs` comprueba método + versión + ruta y
+detecta definiciones incompatibles en operaciones compartidas. Se ejecuta junto
+con los tres lints OpenAPI y AsyncAPI mediante `npm.cmd run contracts`. No sustituye
+las pruebas HTTP ni la revisión de permisos.
+
+## Migración D1 y legados
+
+V008 crea unidades, carreras y sus historiales, conserva todos los UUID referenciados
+por procesos, asignaciones y excepciones, y agrega claves foráneas restrictivas.
+Las referencias sin metadatos se importan como `DISABLED/classificationPending`,
+en una unidad técnica «pendiente de clasificación». El actor cero identifica la
+migración técnica, no una persona ni una autoridad institucional. Su clasificación
+posterior conserva la primera revisión. Solo el fixture piloto conocido puede
+reconciliarse automáticamente cuando `sec.demo-data=true`.
+
+No hay DELETE de catálogo. Las revisiones históricas son append-only; el cambio de
+unidad o estado genera una revisión, no reescribe procesos. Nuevos procesos y su
+activación requieren carrera/unidad activas y período válido. Cambiar el estado de
+una carrera no elimina las asignaciones que permiten consultar su historia.
+
+El entorno inspeccionado fue únicamente el PostgreSQL descartable local 18.4:
+`CareerCatalogMigrationTest` verifica V007→V008 y `CleanDatabaseMigrationTest` el
+esquema desde cero. Cada despliegue debe comprobar su propio historial/checksums,
+respaldar base y archivos y ensayar restauración antes de aplicar cambios.
+
+## Superficie D3 reconciliada (2026-10-22)
+
+El contrato comun v1 incorpora las rutas ya implementadas de equipos, membresias y
+actividades. Sus mutaciones usan la revision fuerte **del proceso** en `If-Match`
+y devuelven su nueva revision en `ETag`; no usan la revision de la actividad como
+control de concurrencia del proceso. Las respuestas de creacion incluyen `Location`.
+
+La consulta de actividades permite a coordinacion/administracion ver el plan y a
+los participantes ver unicamente actividades de sus asignaciones individuales o
+de equipo vigentes, con permiso de operacion independiente. Un recurso ajeno y
+uno inexistente devuelven el mismo 404. La pagina de consulta no modifica el plan.
+
+Los esquemas de suspension, reanudacion y reapertura ahora explicitan asignacion
+autorizadora, fundamento, documento y motivo: corrigen una omision del contrato
+respecto a la validacion que el backend ya ejecutaba. `ReasonCommand` se conserva
+deprecado para compatibilidad de clientes generados; ya no describe esos cuerpos.
+Los alias de identidad contradictorios se rechazan antes de mutar.
+
+Esta reconciliacion no publica `/api/v2` ni acredita migraciones PostgreSQL. La
+compatibilidad automatica compara las rutas compartidas con 005; las pruebas HTTP
+verifican por separado los esquemas y la revision de las operaciones v1 implementadas.
+
+## Persistencia D3 comprobada en PostgreSQL (2026-10-22)
+
+`ProcessGovernanceMigrationTest` verifica V009 -> V010 en un esquema UUID descartable
+con datos legados. Conserva snapshots, asignaciones y transiciones y no inventa
+constancias de autorizacion. `ProcessGovernancePersistenceTest` aplica V001-V013
+desde cero en esquemas independientes y comprueba equipos, integrantes, actividades,
+historial, decisiones y rollback en PostgreSQL 18.4 y SQLite.
+
+Se conservaron los SQL historicos y sus checksums. Los cambios de repositorio hacen
+atomicas las escrituras de actividad/historial/dependencias y transicion/decision,
+conservan el UUID de la decision y convierten revisiones SQL obsoletas en precondiciones.
+La evidencia y las variables de reproduccion estan en
+[aceptacion D3](../../tests/acceptance/results/d3-process-planning.md).
+Esto no acredita un despliegue institucional ni el recorrido integral de navegador.
+
+## Tratamiento de datos anteriores
+
+Avance interno D2: [ADR-0019](../adr/0019-flexible-model-foundations.md) incorpora
+tipos explícitos y recorrido recursivo en el dominio. Los JSON anteriores sin
+`nodeType` se leen sin reescritura. Los DTO v1 siguen siendo legados; lectura,
+edición, publicación y sucesión de contenido tipado devuelven
+`MODEL_VERSION_REQUIRES_V2` antes de alterar datos. Esto no habilita rutas v2 ni
+completa V009. La compatibilidad de snapshots está probada en SQLite; la
+migración relacional y su verificación PostgreSQL permanecen pendientes de T024.
+
+- Preservar UUID, autoría, fechas, predecesores, versiones de modelo y referencias históricas.
+- `DRAFT` de proceso histórico corresponde a `PREPARATION`; un `ACTIVE` histórico sin constancia se clasifica como legado pendiente de reconciliación. La migración no inventa autoridad, vigencia ni documento de inicio.
+- El estándar de un esquema rígido se conserva como nodo/definición compatible; no reasignar indicadores automáticamente a otra versión de modelo.
+- Evidencias históricas sin `RequiredSource` quedan fuera de los numeradores hasta una clasificación explícita. Esa clasificación es un registro anexo, no una modificación del contenido remitido.
+- Una aceptación histórica global no se reparte automáticamente entre fuentes nuevas. El revisor debe confirmar coberturas o registrar una decisión metodológica de migración verificable.
+- Las escalas sintéticas previas no se convierten en escalas CACES. Las fórmulas de avance no se reutilizan como fórmulas académicas.
+- El seguimiento de mejora posterior al cierre genera registros nuevos y no cambia los datos del snapshot emitido.
+
+## Verificación y recuperación
+
+Cada entrega debe verificar en una base descartable PostgreSQL: arranque desde cero, migración desde la versión aceptada anterior, restricciones, integridad referencial, datos sintéticos y lectura de históricos. La prueba local sin Docker sigue siendo obligatoria; SQLite no acredita triggers, bloqueos ni aceptación SQL.
+
+Antes de aplicar a datos persistentes, generar respaldo coordinado de base y archivos, registrar su fecha y verificar hashes. Si falla la migración, detener operaciones afectadas y restaurar ambos componentes según el procedimiento validado; no efectuar borrados ni reparaciones ad hoc del historial. El ensayo de restauración debe comprobar que ninguna versión remitida apunta a un archivo inexistente y que los snapshots conservan sus hashes.
+
+## Acta de transición por completar en implementación
+
+| Campo | Evidencia a registrar |
+|---|---|
+| Base/origen | Revisión, entorno e historial Flyway sanitizado |
+| Contrato previo/objetivo | Versiones e inventario de colisiones revisado |
+| Migraciones seleccionadas | Archivos, checksum y orden confirmado |
+| Datos reconciliados | Número de referencias, fuentes y decisiones pendientes |
+| Cliente | Ruta/versionado compatible y pruebas de regresión |
+| Recuperación | Respaldo, restauración ensayada y verificación de hashes |
+| Resultado | PASS/FAIL y limitaciones pendientes, sin afirmar pruebas no ejecutadas |
+
+## V014 y aceptacion D3 en navegador (2026-10-22)
+
+El repositorio de modelos conserva la configuracion en `model_version.snapshot_json`.
+La FK de V009 exigia una proyeccion `model_node` que ese repositorio no escribe,
+impidiendo registrar aplicabilidad aunque el indicador existiese en el snapshot.
+V014 sustituye solamente esa FK por un trigger de validacion contra los indicadores
+de la configuracion de la version exacta. Se conservan las FK a version/referencia,
+los vinculos anteriores y la proteccion append-only. No se reescriben snapshots.
+El guard equivalente del perfil SQLite se instala como los guards de catalogo,
+fuera del script SQL porque su separador no admite cuerpos de trigger.
+
+Las pruebas cubren un indicador valido, uno ajeno y el mismo ID en una version
+sucesora. El backend de navegador arranco desde V013, aplico solo V014 y valido
+JPA antes de ejecutar la aceptacion. D5 usa la siguiente version libre V015;
+las reservas futuras se desplazan hasta V020 para mantener el orden ascendente.
+
+## V016: cortes documentales (2026-10-24)
+
+`V016__documentary_reporting.sql` agrega `documentary_snapshot` con contenido
+canónico, SHA-256, metadatos, conteos y unicidad por proceso/revisión. Las
+restricciones impiden conteos contradictorios y los triggers prohíben actualizar
+o eliminar cortes. SQLite incorpora la tabla equivalente y guards instalados
+fuera del script por la limitación del separador de cuerpos de trigger.
+
+La migración y sus restricciones se verificaron en PostgreSQL 18.4 temporal
+desde cero y desde V015, sin `repair` ni ejecución fuera de orden. Se verificó
+también la reserva concurrente de una revisión: una sola confirmación.
+El guardado actual incrementa la revisión del proceso y conserva su estado
+`ACTIVE`; no habilita la transición de cierre. Evidencia y límites en
+[cortes D6](../../tests/acceptance/results/d6-documentary-snapshots.md).
+
+## V016_1: cierre documental (2026-10-24)
+
+La migración nueva agrega `documentary_closure`, huella y payload canónicos,
+política estricta, revisión única por proceso y FK compuesta al corte del mismo
+proceso. Reutiliza el guard de inmutabilidad; SQLite instala guards equivalentes.
+No modifica V016 ni consume las reservas V017–V020. Las pruebas PostgreSQL
+18.4 pasaron desde limpio y desde V015/V016, con roundtrip y rechazo de
+mutaciones. También pasaron dos carreras de cierre contra escritores de
+evidencia/revisión. El cierre reserva un corte y luego transiciona, avanzando
+dos revisiones en una sola transacción. Un fallo revierte ambas operaciones.
+Ver [MVP D6 y reproducción](../../tests/acceptance/results/d6-documentary-mvp.md).
+
+## V021: valoraciones académicas manuales
+
+Se encontró V017–V020 en el historial del repositorio con tablas preliminares;
+su existencia no acredita los flujos completos. V021 agrega
+`manual_academic_evaluation` sin modificarlas. Conserva el juicio completo en
+JSON, metadatos verificables y unicidad de revisión por proceso/indicador/persona.
+La FK compuesta impide enlazar una predecesora ajena. Los triggers impiden editar
+o borrar juicios; SQLite instala guards equivalentes.
+
+PostgreSQL 18.4 verificó migración limpia y desde V020, lectura/escritura de
+revisiones, rechazo de mutaciones, duplicados y predecesoras ajenas. SQLite
+verificó además el flujo de aplicación y rollback ante fallo de auditoría.
+No se usó `repair`, ni se reescribieron migraciones aplicadas.
+Ver [valoración manual D7](../../tests/acceptance/results/d7-academic-evaluation.md).
+
+## V022: variables verificadas y cálculos
+
+Agrega `quantitative_input_set`, `quantitative_verification` y
+`quantitative_calculation`. La FK compuesta de predecesora restringe proceso,
+indicador y capturador; cada revisión propia es única. Una verificación por
+conjunto y un cálculo por conjunto verificado evitan confirmaciones duplicadas.
+El cálculo referencia entradas del mismo proceso/indicador. Los tres registros
+son append-only y conservan payloads completos; SQLite instala guards equivalentes.
+
+PostgreSQL 18.4 verificó desde limpio y desde V020/V021, roundtrip exacto,
+unicidad, FK de predecesora y rechazo de mutaciones. La persistencia documental
+también pasó con V022 desde limpio/V015/V016. Las migraciones previas se
+conservan sin `repair` ni modificaciones. Ver
+[evidencia cuantitativa](../../tests/acceptance/results/d7-quantitative-evaluation.md).
+
+## V023: discrepancias y conciliación académica
+
+Agrega `academic_reconciliation_policy`, `academic_disagreement_record` y
+`academic_reconciliation_resolution`. Políticas y discrepancias tienen revisión
+y predecesora únicas por proceso/indicador; una resolución referencia una
+discrepancia y un procedimiento del mismo ámbito. Las asignaciones de autoridad
+se conservan mediante FK y los triggers impiden actualizar o borrar registros.
+SQLite instala tablas/guards equivalentes. Se agrega un índice de lectura de
+cálculos actuales por evaluador; no se modifican sus contenidos.
+
+PostgreSQL 18.4 pasó desde limpio y desde V020/V021/V022, con roundtrip,
+unicidad, rechazo de predecesora ajena y mutaciones. La regresión documental
+pasó desde limpio/V015/V016 con V023. Spring/SQLite comprobó resolución real,
+rollback por fallo de auditoría y conservación tras invalidar un sustento.
+Ver [evidencia y comandos](../../tests/acceptance/results/d7-academic-reconciliation.md).

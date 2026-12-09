@@ -223,11 +223,11 @@ export class EvidenceVersionPage implements OnInit {
         this.message.set(`Archivo descargado y verificado: ${file.originalName}.`);
         this.notifications.success('Archivo descargado', 'Se verificó la integridad del archivo antes de descargarlo.');
       },
-      error: (failure: unknown) => this.handleDownloadFailure(failure, file)
+      error: (failure: unknown) => this.handleDownloadFailure(failure)
     });
   }
 
-  private handleDownloadFailure(failure: unknown, file: FileMetadataView): void {
+  private handleDownloadFailure(failure: unknown): void {
     this.working.set(false);
     if (failure instanceof ApiProblemError && failure.problem.code === 'FILE_INTEGRITY_FAILED') {
       this.error.set('El archivo no supera la verificación de integridad; no se descargó.');
