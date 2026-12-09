@@ -3,6 +3,9 @@ import {expect,test} from '@playwright/test';
 test('D1 API: ámbitos, CSRF, duplicados, concurrencia e historial referenciado',async({playwright,baseURL})=>{
   const admin=await playwright.request.newContext({baseURL});const reader=await playwright.request.newContext({baseURL});
   try {
+    const preflight=await admin.fetch((globalThis.process.env['SEC_API_BASE_URL']??'http://127.0.0.1:8080/api/v1')+'/careers',{method:'OPTIONS',headers:{Origin:'http://127.0.0.1:4200','Access-Control-Request-Method':'POST','Access-Control-Request-Headers':'content-type,x-csrf-token'}});
+    expect(preflight.status()).toBe(200);expect(preflight.headers()['access-control-allow-origin']).toBe('http://127.0.0.1:4200');expect(preflight.headers()['access-control-allow-credentials']).toBe('true');
+    expect((await reader.get('/api/v1/careers')).status()).toBe(401);
     const session=await admin.post('/api/v1/sessions',{data:{username:'admin',password:'Synthetic-Admin-2026'}});expect(session.status()).toBe(201);const identity=await session.json().then(unwrapApiResponse);const headers={'X-CSRF-TOKEN':identity.csrfToken};
     const suffix=`API-${Date.now()}`;const unitResponse=await admin.post('/api/v1/academic-units',{headers,data:{code:suffix,name:'Unidad sintética API'}});expect(unitResponse.status()).toBe(201);const unit=await unitResponse.json().then(unwrapApiResponse);
     const input={code:suffix,name:'Carrera sintética API',academicUnitId:unit.id,validFrom:'2020-01-01',validUntil:null};
@@ -26,11 +29,33 @@ test('D1 API: ámbitos, CSRF, duplicados, concurrencia e historial referenciado'
 });
 test('D1: unidad, carrera, actualización, desactivación e historial',async({page})=>{
   await page.goto('/access/login');await page.getByLabel('Usuario',{exact:true}).fill('admin');await page.getByLabel(/Contrase/).fill('Synthetic-Admin-2026');await page.getByRole('button',{name:'Ingresar'}).click();
-  await page.getByRole('link',{name:'Carreras',exact:true}).click();await expect(page.getByRole('heading',{name:'Catálogo de carreras'})).toBeVisible();
+  await page.getByRole('button',{name:'Carreras',exact:true}).click();await page.getByRole('link',{name:'Catálogo de carreras',exact:true}).click();await expect(page.getByRole('heading',{name:'Catálogo de carreras'})).toBeVisible();
   const code=`D1-${Date.now()}`;
-  await page.getByLabel('Código de unidad',{exact:true}).fill(code);await page.getByLabel('Nombre de unidad',{exact:true}).fill('Unidad sintética D1');await page.getByRole('button',{name:'Guardar unidad',exact:true}).click();await expect(page.getByRole('status')).toContainText('Unidad guardada');
-  await page.getByLabel('Código de carrera',{exact:true}).fill(code);await page.getByLabel('Nombre de carrera',{exact:true}).fill('Carrera sintética D1');await page.getByLabel('Unidad de la carrera').selectOption({label:`${code} · Unidad sintética D1`});await page.getByLabel('Vigente desde',{exact:true}).fill('2020-01-01');await page.getByRole('button',{name:'Guardar carrera',exact:true}).click();await expect(page.getByRole('status')).toContainText('Carrera guardada');
-  await page.getByRole('button',{name:`Editar carrera ${code}`,exact:true}).click();await page.getByLabel('Nombre de carrera',{exact:true}).fill('Carrera sintética D1 actualizada');await page.getByRole('button',{name:'Guardar carrera',exact:true}).click();await expect(page.getByRole('row').filter({has:page.getByRole('button',{name:`Editar carrera ${code}`,exact:true})}).getByRole('cell',{name:'Carrera sintética D1 actualizada',exact:true})).toBeVisible();
+  await page.getByLabel('Código de unidad').fill(code);await page.getByLabel('Nombre de unidad').fill('Unidad sintética D1');await page.getByRole('button',{name:'Registrar unidad',exact:true}).click();await expect(page.getByRole('status')).toContainText('Unidad guardada');
+  await page.getByLabel('Código de carrera').fill(code);await page.getByLabel('Nombre de carrera').fill('Carrera sintética D1');await page.getByRole('combobox',{name:'Unidad académica'}).selectOption({label:`${code} · Unidad sintética D1`});await page.getByLabel('Vigente desde').fill('2020-01-01');
+  const createdResponse=page.waitForResponse(response=>response.url().endsWith('/api/v1/careers') && response.request().method()==='POST');
+  await page.getByRole('button',{name:'Registrar carrera',exact:true}).click();
+  const created=await createdResponse;expect(created.status()).toBe(201);const envelope=await created.json();expect(envelope.success).toBe(true);expect(envelope.data.data.code).toBe(code);expect(created.headers()['etag']).toBe('"1"');expect(created.headers()['location']).toContain(`/careers/${envelope.data.id}`);
+  await expect(page.getByRole('status')).toContainText('Carrera guardada');
+  await page.getByLabel('Buscar carrera',{exact:true}).fill(code);await page.getByRole('button',{name:'Buscar carreras',exact:true}).click();
+  await page.getByRole('button',{name:`Editar carrera ${code}`,exact:true}).click();await page.getByLabel('Nombre de carrera').fill('Carrera sintética D1 actualizada');await page.getByRole('region',{name:'Editar carrera',exact:true}).getByRole('button',{name:'Guardar cambios',exact:true}).click();await expect(page.getByRole('row').filter({has:page.getByRole('button',{name:`Editar carrera ${code}`,exact:true})}).getByRole('cell',{name:'Carrera sintética D1 actualizada',exact:true})).toBeVisible();
   await page.getByLabel('Motivo de desactivación o reactivación').fill('Desactivación de prueba sintética D1');await page.getByRole('button',{name:`Desactivar carrera ${code}`,exact:true}).click();await expect(page.getByRole('status')).toContainText('Estado de carrera actualizado');
-  await page.getByRole('button',{name:`Historial ${code}`,exact:true}).click();await expect(page.getByRole('region',{name:'Historial de carrera'})).toContainText('Revisión 1');await expect(page.getByRole('region',{name:'Historial de carrera'})).toContainText('Revisión 3');
+  await page.getByRole('button',{name:`Consultar historial de ${code}`,exact:true}).click();await expect(page.getByRole('region',{name:'Historial conservado'})).toContainText('Revisión 1');await expect(page.getByRole('region',{name:'Historial conservado'})).toContainText('Revisión 3');
+  await page.getByLabel('Buscar carrera',{exact:true}).fill(`INEXISTENTE-${code}`);await page.getByRole('button',{name:'Buscar carreras',exact:true}).click();await expect(page.getByText('No hay carreras visibles.',{exact:true})).toBeVisible();
+  await page.screenshot({path:'../tests/acceptance/results/d1-careers-integration.png',fullPage:true});
+});
+
+test('D1: carga, error de conexión, recuperación y sesión vencida',async({page,context})=>{
+  await page.goto('/access/login');await page.getByLabel('Usuario',{exact:true}).fill('admin');await page.getByLabel(/Contrase/).fill('Synthetic-Admin-2026');await page.getByRole('button',{name:'Ingresar'}).click();
+  await page.getByRole('button',{name:'Carreras',exact:true}).click();await page.getByRole('link',{name:'Catálogo de carreras',exact:true}).click();
+  const search=page.getByRole('button',{name:'Buscar carreras',exact:true});await expect(search).toBeEnabled();
+  let release!:()=>void;const pending=new Promise<void>(resolve=>{release=resolve;});
+  await page.route('**/api/v1/careers?*',async route=>{await pending;await route.continue();});
+  try {
+    await search.click();await expect(page.getByText('Cargando carreras…',{exact:true})).toBeVisible();await expect(search).toBeDisabled();
+  } finally {release();}
+  await expect(search).toBeEnabled();await page.unroute('**/api/v1/careers?*');
+  await page.route('**/api/v1/careers?*',route=>route.abort());await search.click();await expect(page.getByRole('alert')).toContainText('No se pudo conectar con la API');
+  await page.unroute('**/api/v1/careers?*');await search.click();await expect(search).toBeEnabled();await expect(page.getByRole('alert')).toHaveCount(0);
+  await context.clearCookies();await search.click();await expect(page.getByRole('alert')).toContainText('Inicie sesión nuevamente');
 });

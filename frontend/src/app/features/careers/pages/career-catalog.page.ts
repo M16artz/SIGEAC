@@ -3,6 +3,8 @@ import {NotificationService} from '../../../shared/notifications/notification.se
 import {userErrorMessage} from '../../../shared/labels/user-error-message';
 import {FormsModule, ReactiveFormsModule, FormBuilder, Validators} from '@angular/forms';
 import {finalize, forkJoin, Observable} from 'rxjs';
+import {ApiProblemError} from '../../../core/http/api-client';
+import {HttpErrorResponse} from '@angular/common/http';
 import {AcademicUnit, Career, CareerApi, CatalogPage} from '../data-access/career-api.service';
 @Component({
   selector: 'sec-career-catalog',
@@ -29,8 +31,10 @@ export class CareerCatalogPage implements OnInit {
     forkJoin({access:this.api.access(),careers:this.api.careers(),units:this.api.units()}).pipe(finalize(()=>{this.loadingCareers.set(false);this.loadingUnits.set(false);})).subscribe({next:result=>{this.canManage.set(result.access.canManage);this.careers.set(result.careers);this.units.set(result.units);},error:error=>this.fail(error)});
   }
   loadCareers(page: number): void {
+    if(this.loadingCareers())return;
+    this.error.set('');
     this.loadingCareers.set(true);
-    this.api.careers(page,this.careerQuery).pipe(finalize(()=>this.loadingCareers.set(false))).subscribe({next:value=>this.careers.set(value),error:error=>this.fail(error)});
+    this.api.careers(page,this.careerQuery).pipe(finalize(()=>this.loadingCareers.set(false))).subscribe({next:value=>this.careers.set(value),error:error=>{this.careers.set(null);this.fail(error);}});
   }
   loadUnits(page: number): void {
     this.loadingUnits.set(true);
@@ -66,7 +70,13 @@ export class CareerCatalogPage implements OnInit {
   }
   private mutate(request: Observable<unknown>,message: string,reset=()=>{}): void {
     if(this.busy())return;this.busy.set(true);this.error.set('');this.message.set('');
-    request.pipe(finalize(()=>this.busy.set(false))).subscribe({next:()=>{reset();this.notifications.success('Catálogo actualizado',message);this.history.set(null);this.loadCareers(this.careers()?.page??0);this.loadUnits(this.units()?.page??0);},error:()=>this.notifications.error('No se pudieron guardar los cambios','Revise los datos y sus permisos. Si el catálogo cambió, recárguelo antes de reintentar.')});
+    request.pipe(finalize(()=>this.busy.set(false))).subscribe({next:()=>{reset();this.notifications.success('Catálogo actualizado',message);this.history.set(null);this.loadCareers(this.careers()?.page??0);this.loadUnits(this.units()?.page??0);},error:error=>{this.fail(error);this.notifications.error('No se pudieron guardar los cambios',this.error());}});
   }
-  private fail(error: unknown): void {this.error.set(userErrorMessage(error, 'No fue posible consultar o modificar el catálogo. Recargue antes de editar.'));}
+  private fail(error: unknown): void {
+    const status=error instanceof ApiProblemError ? error.problem.status : error instanceof HttpErrorResponse ? error.status : null;
+    if(status===401){this.canManage.set(false);this.error.set('La sesión ha caducado. Inicie sesión nuevamente para continuar.');return;}
+    if(status===403){this.error.set('No tiene autorización para realizar esta operación.');return;}
+    if(status===0){this.error.set('No se pudo conectar con la API. Verifique la conexión y vuelva a intentar.');return;}
+    this.error.set(userErrorMessage(error, 'No fue posible consultar o modificar el catálogo. Recargue antes de editar.'));
+  }
 }

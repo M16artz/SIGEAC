@@ -497,8 +497,9 @@ paths:
         - "P02"
       operationId: "createCareer"
       summary: "Registrar carrera con código único"
-      description: "Registrar carrera con código único Cada operación reevalúa función, vigencia y ámbito; las mutaciones
-        registran auditoría obligatoria."
+      description: "Registra una carrera desde el catálogo frontend /careers mediante CareerApi.saveCareer.
+        Requiere sesión de administración funcional y X-CSRF-TOKEN. Devuelve 201 con la carrera en data,
+        Location y ETag. Cada operación reevalúa función, vigencia y ámbito y registra auditoría obligatoria."
       x-required-capability: "CAREER_ADMIN"
       x-implementation-status: "implemented"
       parameters:
@@ -514,6 +515,9 @@ paths:
         "201":
           description: "Resultado autorizado; operación implementada en D1."
           headers:
+            Location:
+              description: URI de la carrera registrada.
+              schema: { type: string, format: uri-reference }
             ETag:
               description: "Revisión fuerte del recurso o agregado consultado."
               schema:
