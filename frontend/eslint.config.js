@@ -4,10 +4,13 @@ const templateParser = require('@angular-eslint/template-parser');
 const tseslint = require('@typescript-eslint/eslint-plugin');
 const tsParser = require('@typescript-eslint/parser');
 
+const inlineTemplateProcessor = angularTemplate.processors['extract-inline-html'];
+
 module.exports = [
   { ignores: ['node_modules/**', 'dist/**', 'build/**', 'coverage/**', '.angular/**', '*.min.js'] },
   {
     files: ['**/*.ts'],
+    processor: inlineTemplateProcessor,
     languageOptions: { parser: tsParser, parserOptions: { project: ['./tsconfig.app.json', './tsconfig.spec.json'], tsconfigRootDir: __dirname } },
     plugins: { '@typescript-eslint': tseslint, '@angular-eslint': angular },
     rules: {

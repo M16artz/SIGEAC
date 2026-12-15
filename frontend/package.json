@@ -8,7 +8,7 @@
   "scripts": {
     "start": "ng serve",
     "build": "ng build",
-    "lint": "eslint \"src/**/*.ts\"",
+    "lint": "eslint \"src/**/*.ts\" \"src/**/*.html\"",
     "test": "ng test --watch=false",
     "test:watch": "ng test",
     "contracts": "node ../scripts/validate-contracts.mjs",
