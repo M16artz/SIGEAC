@@ -32,7 +32,7 @@ resultados actuales.
 | Suite Playwright de accesibilidad | **31/31 PASS** (54.1 s) | 31 |
 | Pruebas unitarias Angular | **204/204 PASS** en 45 archivos | 204 |
 | Build de producción | PASS (396.52 kB brutos / 103.58 kB transferencia) | 1 |
-| Lint | PASS | 1 |
+| Lint (TS, HTML externo e inline) | PASS | 1 |
 | Títulos de documento distintos de “SEC-UNL” | **30/30** | 30 |
 | Responsive/reflow y espaciado de texto (320×640 y 390×844) | **60/60 sin incidencias** | 60 |
 | Controles sin nombre accesible / imágenes sin `alt` | 0 / 0 | 60 comprobaciones |
@@ -407,7 +407,7 @@ ejecutaron desde la raíz del repositorio:
 | Comando | Resultado |
 |---|---|
 | `npm run build` | PASS; 396.52 kB / 103.58 kB iniciales |
-| `npm run lint` | PASS, sin errores |
+| `npm run lint` | PASS, sin errores; cubre TS, HTML externo e inline (Anexo E) |
 | `npm test -- --watch=false` | PASS; 45 archivos, 204 pruebas |
 | `npm run test:accessibility` | PASS; 31/31 en 54.1 s |
 | Script local de Playwright (PerformanceObserver + Navigation Timing) | 29 rutas + login; JSON generado |
@@ -697,3 +697,71 @@ editor. Una nueva solicitud de guardado debe quedar bajo control del usuario.
 La configuración efectiva del origen institucional del frontend, sus
 certificados y sus políticas de navegador requieren observación autorizada
 en ese entorno.
+
+## Anexo E. Revalidación de H19 — cobertura del lint
+
+**Nota de trazabilidad.** El registro literal `H19` no está presente en este
+archivo ni en el historial local disponible: `git log --all -S"H19"` no
+devuelve commits y la búsqueda en el árbol solo encuentra coincidencias
+accidentales en `package-lock.json`. Se conserva la etiqueta del encargo y se
+documenta el hallazgo verificable: el lint no cubría el HTML externo ni los
+templates inline. La revisión se hizo sobre `ad687affc2255a2eb3ee156cbc41f1bb0f4da58b`
+(2026-12-15), comparando `8431b2ae` (2026-12-08) y el merge `5f993a49`.
+
+### Estado antes de la corrección
+
+- `frontend/package.json` declaraba `"lint": "eslint \"src/**/*.ts\""`.
+- `frontend/eslint.config.js` contenía un bloque `files: ['**/*.html']` con
+  reglas de accesibilidad, pero el script nunca incluía archivos `.html`.
+- No existía un `processor` que extrajera los templates inline de los
+  componentes `.ts`.
+- `8431b2ae`, `5f993a49` y `ad687aff` conservan el mismo script y la misma
+  configuración. El merge no corrigió el hallazgo: **H19 seguía vigente en su
+  totalidad** antes de esta corrección.
+- Inventario del código: 9 archivos `.html` externos, 8 componentes con
+  `templateUrl` y 34 archivos `.ts` con template inline.
+
+### Corrección aplicada
+
+- El comando oficial es ahora
+  `npm run lint` → `eslint "src/**/*.ts" "src/**/*.html"`.
+- `eslint.config.js` aplica
+  `angularTemplate.processors['extract-inline-html']` al bloque `.ts`; los
+  bloques virtuales `.html` reciben las reglas de `@angular-eslint/template`.
+- No se añadieron dependencias: se usan ESLint 10.13.0 y
+  `@angular-eslint/*` 22.6.0 ya instalados.
+- No se cambió ningún componente ni estilo; la apariencia visual queda intacta.
+
+### Evidencia de ejecución
+
+Entorno: Windows 11 10.0.26300, Node v24.18.0, npm 11.18.0, ESLint 10.13.0,
+`@angular-eslint/eslint-plugin-template` 22.6.0.
+
+| Caso | Comando | Salida | Regla |
+|---|---|---|---|
+| TypeScript negativo | `npx.cmd eslint "src/lint-fixtures/bad.ts"` | `EXIT_TS=1` | `@typescript-eslint/no-unused-vars` |
+| HTML externo negativo | `npx.cmd eslint "src/lint-fixtures/bad.html"` | `EXIT_HTML=1` | `@angular-eslint/template/alt-text` |
+| Template inline negativo | `npx.cmd eslint "src/lint-fixtures/bad-inline.ts"` | `EXIT_INLINE=1` | `@angular-eslint/template/alt-text` (5:14) |
+| Comando oficial con los 3 fixtures | `npm.cmd run lint` | `EXIT_WITH_FIXTURES=1`; 3 errores | Las tres reglas anteriores |
+| Código válido, fixtures eliminados | `npm.cmd run lint` | `EXIT_VALID=0`; sin errores | — |
+
+Los fixtures temporales se eliminaron; antes de documentar, `git status --short`
+mostró únicamente `eslint.config.js` y `package.json` modificados,
+`git diff --check` no reportó espacios problemáticos y `src/lint-fixtures` ya
+no existe. El caso inline
+demuestra que la extracción se ejecuta: el error se reportó en la línea 5 del
+archivo `.ts`, no en un HTML separado.
+
+### Evaluación de `frontend-ci.yml`
+
+`.github/workflows/frontend-ci.yml` se activa solo con `workflow_dispatch`; no
+tiene disparadores `pull_request`, ramas objetivo ni filtros `paths` o
+`paths-ignore`. Esto coincide con la constitución vigente, que exige activación
+manual de GitHub Actions y prohíbe despliegues automáticos
+(`.specify/memory/constitution.md`, líneas 87–88). El paso `Lint` ejecuta
+`npm run lint`, por lo que recoge automáticamente la cobertura ampliada. No se
+modificó el workflow: no hay discrepancia verificable con la política.
+
+**Resultado:** H19 queda **corregido** en la cobertura del lint. La validación
+se ejecutó contra el árbol de trabajo sobre `ad687aff`; los cambios de esta
+corrección no se han confirmado en un commit nuevo.

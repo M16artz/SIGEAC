@@ -35,7 +35,8 @@ La [guía SQLite](docs/testing/sqlite.md) permite pruebas sintéticas sin Postgr
 ## Verificación y documentación
 
 - Backend, desde `backend/`: `.\mvnw.cmd verify`.
-- Frontend, desde `frontend/`: `npm.cmd test` y `npm.cmd run contracts`.
+- Frontend, desde `frontend/`: `npm.cmd run lint`, `npm.cmd test` y `npm.cmd run contracts`.
+  `npm.cmd run lint` analiza TypeScript, HTML externo y templates inline de Angular.
 - API con Postman: `npm.cmd --prefix frontend run test:api`; [colección y configuración](tests/postman/README.md).
 - Portal, desde la raíz con Quarto: `quarto render` o `quarto preview`.
 
