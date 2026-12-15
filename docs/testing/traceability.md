@@ -5,6 +5,23 @@ quickstart/restauración ejecutados. Las tablas históricas conservan el alcance
 de sus fechas; la matriz de cierre al final registra la verificación actual.
 T111 sigue pendiente de aprobación humana.
 
+## Corrección frontend H01 — 2026-12-15
+
+Revalidación sobre `5ccd5fff`: el historial ya consultaba la API y tenía
+enlaces por versión y manejador de sucesor. Se completa el recorrido real
+sin rediseño ni cambios de contratos o autorización.
+
+| Criterio / trazabilidad | Implementación | Pruebas |
+|---|---|---|
+| P10 / P16: historial propio por evidencia y enlaces exactos | `evidence-history.page.ts`: resuelve la evidencia y su última versión mediante los GET existentes, recorre antecesores y recarga al cambiar la ruta; `evidence-list.page.ts`: enlace Historial con la versión de cada fila. | `evidence-history.page.spec.ts`: dos evidencias en la misma instancia, entrada por versión antigua, enlaces exactos y respuestas tardías; `evidence-list.page.spec.ts`: enlaces bajo `/evidence` con router real de pruebas. |
+| P10: sucesor autorizado y conservación del predecesor | POST existente `/evidence-versions/{versionId}/successor` desde la última versión remitida; filtro de rol/estado en interfaz y autorización definitiva existente en backend. Navega al borrador devuelto. | Pruebas de historial: rol responsable, cuenta técnica/sin sesión/revisor, borrador, petición pendiente, error y reintento. `EvidenceDraftServiceTest`: sesión, cuenta técnica, capacidad, asignación vigente, proceso activo, última versión y estado remitido. Suites existentes de servicio de sucesor y controlador. |
+| Estados carga/error/vacío | `aria-busy`, mensajes existentes y error explícito si falla cualquier antecesor; no muestra un historial parcial como completo. | Pruebas deterministas de carga, vacío, parámetro ausente, fallo inicial, de evidencia y de antecesor. |
+
+**Verificación:** 32 pruebas frontend de evidencias PASS (6 suites); regresión
+con H04: 56 pruebas PASS (10 suites). Backend dirigido: 19 pruebas PASS
+(3 suites), sin fallos, errores ni omitidas. Comandos y límites en
+`frontend-audit.md`, anexo H. No se ejecutó navegador ni despliegue.
+
 ## Corrección frontend #12 / H04 — 2026-12-15
 
 Base: `main` en `0cbb4ecd8e5e32cf86ac8708b3e53a10b08950b0`.

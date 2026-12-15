@@ -1,5 +1,6 @@
 import {TestBed} from '@angular/core/testing';
 import {provideRouter} from '@angular/router';
+import {RouterTestingHarness} from '@angular/router/testing';
 import {of} from 'rxjs';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 import {EvidenceApi} from '../data-access/evidence-api.service';
@@ -41,5 +42,20 @@ describe('EvidenceListPage', () => {
     expect(element.querySelector('h2')?.textContent).toContain('Evidencias');
     expect(element.querySelector('[role="status"]')?.textContent).toContain('No hay evidencias');
     expect(element.querySelector<HTMLAnchorElement>('a[href*="/new"]')?.textContent).toContain('Nueva evidencia');
+  });
+
+  it('links each evidence to the history of its own latest version', async () => {
+    api.list.mockReturnValue(of({items: [
+      {id: 'e1', latestRevisionNumber: 2, latestVersion: {id: 'v2', title: 'Primera', status: 'SUBMITTED'}},
+      {id: 'e2', latestRevisionNumber: 1, latestVersion: {id: 'v3', title: 'Segunda', status: 'SUBMITTED'}}
+    ]}));
+    processes.list.mockReturnValue(of([{id: 'process', code: 'P1', name: 'Proceso'}]));
+    TestBed.configureTestingModule({providers: [provideRouter([{path: 'evidence', component: EvidenceListPage}])]});
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/evidence', EvidenceListPage);
+    harness.detectChanges();
+    const root = harness.routeNativeElement!;
+    expect([...root.querySelectorAll<HTMLAnchorElement>('a[href$="/history"]')].map(a => a.getAttribute('href')))
+      .toEqual(['/evidence/versions/v2/history', '/evidence/versions/v3/history']);
   });
 });

@@ -16,6 +16,8 @@ import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class EvidenceDraftServiceTest {
     private static final Instant NOW = Instant.parse("2026-10-20T15:00:00Z");
@@ -165,6 +167,69 @@ class EvidenceDraftServiceTest {
         assertProblem(() -> service.update(submitted.id(), "\"1\"", update(), UUID.randomUUID()), "DRAFT_REQUIRED");
         org.mockito.Mockito.verify(repository, org.mockito.Mockito.never()).update(
                 org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyLong());
+    }
+
+    @Test
+    void createsCorrectionFromTheLatestSubmittedVersionInTheAuthorizedScope() {
+        var submitted = storeSubmitted();
+        var successor = service.createSuccessorDraft(submitted.id());
+        assertThat(successor.evidenceId()).isEqualTo(submitted.evidenceId());
+        assertThat(successor.predecessorId()).isEqualTo(submitted.id());
+        assertThat(successor.revisionNumber()).isEqualTo(2);
+        assertThat(successor.status()).isEqualTo(ec.edu.unl.sec.evidence.domain.EvidenceVersionStatus.DRAFT);
+        assertThat(successor.authorId()).isEqualTo(ACTOR);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"technical", "capability", "assignment"})
+    void rejectsCorrectionOutsideCurrentPermissions(String denied) {
+        var submitted = storeSubmitted();
+        if (denied.equals("technical")) {
+            when(authorization.currentActor()).thenReturn(Optional.of(new EvidenceAuthorizationPort.Actor(ACTOR, true)));
+        } else if (denied.equals("capability")) {
+            when(authorization.canCollect(ACTOR, CAREER, PROCESS, INDICATOR_A)).thenReturn(false);
+        } else {
+            when(context.hasCurrentResponsibleAssignment(PROCESS, INDICATOR_A, ACTOR, NOW)).thenReturn(false);
+        }
+        assertProblem(() -> service.createSuccessorDraft(submitted.id()), "RESOURCE_NOT_FOUND");
+    }
+
+    @Test
+    void rejectsCorrectionWithoutAnAuthenticatedActor() {
+        var submitted = storeSubmitted();
+        when(authorization.currentActor()).thenReturn(Optional.empty());
+        assertProblem(() -> service.createSuccessorDraft(submitted.id()), "AUTHENTICATION_REQUIRED");
+    }
+
+    @Test
+    void rejectsCorrectionWhenTheProcessIsClosedOrTheVersionIsNotLatest() {
+        var submitted = storeSubmitted();
+        var active = process(INDICATOR_A);
+        when(context.process(PROCESS)).thenReturn(Optional.of(new EvidenceContextPort.ProcessContext(
+                active.id(), active.careerId(), active.fixedModelVersionId(), 1, "CLOSED", active.indicators())));
+        assertProblem(() -> service.createSuccessorDraft(submitted.id()), "PROCESS_NOT_ACTIVE");
+        when(context.process(PROCESS)).thenReturn(Optional.of(active));
+        var successor = service.createSuccessorDraft(submitted.id());
+        when(repository.findEvidence(submitted.evidenceId())).thenReturn(Optional.of(new EvidenceDraftService.EvidenceDetails(
+                new Evidence(submitted.evidenceId(), PROCESS, ACTOR, NOW, UUID.randomUUID(), 2), successor)));
+        assertProblem(() -> service.createSuccessorDraft(submitted.id()), "SUCCESSOR_EXISTS");
+    }
+
+    @Test
+    void rejectsCorrectionFromAnUnsubmittedDraft() {
+        var stored = storedDetails(INDICATOR_A);
+        when(repository.findVersion(stored.latestVersion().id())).thenReturn(Optional.of(stored.latestVersion()));
+        when(repository.findEvidence(stored.evidence().id())).thenReturn(Optional.of(stored));
+        assertProblem(() -> service.createSuccessorDraft(stored.latestVersion().id()), "SUBMITTED_REQUIRED");
+    }
+
+    private EvidenceVersion storeSubmitted() {
+        var stored = storedDetails(INDICATOR_A);
+        var submitted = stored.latestVersion().submit(NOW);
+        when(repository.findVersion(submitted.id())).thenReturn(Optional.of(submitted));
+        when(repository.findEvidence(stored.evidence().id())).thenReturn(Optional.of(
+                new EvidenceDraftService.EvidenceDetails(stored.evidence(), submitted)));
+        return submitted;
     }
 
     private static EvidenceDraftService.CreateCommand command(List<UUID> indicators) {

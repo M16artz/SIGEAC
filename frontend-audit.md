@@ -939,3 +939,77 @@ La instalación informó 72 vulnerabilidades (3 bajas, 56 moderadas, 8 altas y
 aplicación independiente (el runner compiló los bundles de prueba). Sigue
 pendiente la comprobación de doble clic/Enter en navegador; las pruebas no
 acreditan doble escritura ni idempotencia en servidor. No se cerró la issue.
+
+## Anexo H. H01 — historial y sucesor de evidencias
+
+Revalidación el 2026-12-15 sobre HEAD `5ccd5fff` (H04). La referencia original
+corresponde a la auditoría estática del 2026-12-08 sobre `8431b2a` y cambios
+locales, anterior al merge `5f993a4`; no se toma como descripción de la rama
+actual. En HEAD ya no había entradas fijas ni enlaces sin versión, y el botón
+de sucesor ya tenía manejador. Persistían estas carencias verificadas:
+
+- El recorrido comenzaba en la versión de la URL, omitiendo las versiones
+  posteriores si se abría una antigua.
+- Se silenciaban fallos al consultar antecesores, mostrando historia parcial.
+- Solo se leía el snapshot inicial de ruta; reutilizar la pantalla para otra
+  evidencia no actualizaba la consulta.
+- La acción de sucesor no comprobaba estado/rol en interfaz y no había entrada
+  al historial desde las filas de la bandeja.
+
+### Endpoints, DTO y permisos confirmados
+
+Se reutilizan `EvidenceApi` y los controladores actuales:
+
+- `GET /api/v1/evidence-versions/{versionId}` devuelve `EvidenceView.Version`
+  (`EvidenceVersionView` en frontend), incluido `evidenceId`, `predecessorId`,
+  `status`, `revisionNumber`, `id` y ETag.
+- `GET /api/v1/evidences/{evidenceId}` devuelve `EvidenceView`, con
+  `latestVersion.id`; permite comenzar el historial en la última versión.
+- `POST /api/v1/evidence-versions/{versionId}/successor` con `{}` devuelve
+  201, Location, ETag y `EvidenceView.Version` del nuevo borrador. El cliente
+  navega a `/evidence/versions/{idDevuelto}/edit`.
+- `/evidences/{evidenceId}/versions` figura en el OpenAPI de D4, pero no tiene
+  mapping en los controladores actuales. No se invoca un endpoint inexistente
+  ni se añade uno fuera de alcance: se usa la cadena real de versiones.
+- La ruta mantiene `roleGuard` para `RESPONSIBLE`. La interfaz comprueba rol,
+  cuenta no técnica y última versión `SUBMITTED`, sin sustituir al backend.
+  `EvidenceDraftService.getVersion` y `createSuccessorDraft` exigen sesión,
+  capacidad `canCollect` y asignación responsable vigente para todos los
+  indicadores; la corrección exige además proceso `ACTIVE` y última versión
+  remitida. No se infieren permisos de propietario ni se amplían roles.
+
+### Corrección acotada y pruebas
+
+`evidence-history.page.ts` carga desde la última versión de la evidencia,
+recarga al cambiar `versionId`, cancela consultas obsoletas y muestra error si
+falla cualquier eslabón. Distingue carga, error y vacío; conserva enlaces a
+cada versión exacta y aclara el retorno a la versión consultada. El sucesor
+parte de la última remitida, bloquea activaciones repetidas, conserva historia
+si falla y evita navegación tardía si cambia la evidencia. Tras éxito incorpora
+el borrador devuelto para impedir otra creación mientras navega.
+
+`evidence-list.page.ts` añade Historial en cada fila usando las clases visuales
+ya existentes y el identificador real de su última versión. No se modifica CSS,
+dependencias, DTO, contratos, rutas ni lógica de autorización backend.
+
+Las suites de historial y bandeja cubren dos evidencias distintas, cambio de
+ruta con respuesta pendiente, apertura por versión antigua, enlaces exactos,
+carga/error/vacío, permisos y estado, sucesor, bloqueo y reintento. Se amplía
+solo `EvidenceDraftServiceTest` en backend para comprobar los permisos y estados
+del caso de uso real, sin modificar su implementación.
+
+### Validación ejecutada
+
+- `frontend`: `npm test -- --include=src/app/features/evidence/**/*.spec.ts`:
+  **6 suites, 32 pruebas PASS**.
+- `frontend`: el mismo include de evidencias junto con los cuatro includes
+  de H04 registrados en el anexo G: **10 suites, 56 pruebas PASS**.
+- `backend`: `./mvnw -B -Dtest=EvidenceDraftServiceTest,CreateEvidenceSuccessorServiceTest,EvidenceHistoryControllerTest test`:
+  **3 suites, 19 pruebas PASS**, sin fallos, errores ni omitidas. Se usó el
+  wrapper del proyecto, que cumple la versión Maven requerida; Java 21.
+- `git diff --check`: sin incidencias. Los artefactos generados versionados
+  se restauraron a su contenido previo; no se descartan cambios de usuario.
+
+**Límites:** pruebas unitarias/de controlador con datos sintéticos; no se
+ejecutó navegador, lint, build de producción ni despliegue. No se declara
+verificación end-to-end con servidor vivo. No se modifica ni cierra una issue.
