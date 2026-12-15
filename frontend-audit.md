@@ -533,3 +533,167 @@ El build estático para métricas se sirve desde
 `frontend/dist/sec-unl-web/browser` en el puerto 14207; el detalle del script de
 medición se conserva en la evidencia de laboratorio, no como código de
 producción.
+
+## Anexo C. Revalidación de H16
+
+Revisión del 2026-12-15 sobre `main` (`3c2f5b69`). H16 corresponde a la
+auditoría estática del 2026-12-08 sobre `8431b2ae` y cambios locales. Esta
+revalidación compara las versiones registradas en Git con el merge `5f993a49`
+y la rama actual.
+
+- **Vistas internas.** En `8431b2ae`, el [parcial compartido](frontend/src/app/shared/styles/_internal-pages.scss)
+  aplicaba fondo y borde propios a cada sección, artículo, formulario y bloque
+  desplegable del cuerpo. También anteponía el mismo icono a todos los `h3`.
+  En `5f993a49` el parcial ya reservaba las tarjetas blancas para encabezado y
+  cuerpo, quitaba el icono genérico y usaba separación, divisores y títulos para
+  agrupar las secciones. Se mantienen los bordes de grupos de campos, tablas y
+  bloques desplegables, además del tratamiento específico de las alertas.
+  `main` conserva ese parcial. En planificación, estos recursos distinguen
+  equipos, asignaciones y actividades. En evidencias, el borde encuadra la tabla
+  desplazable y su encabezado distingue los datos de las acciones de cada fila.
+- **Inicio de sesión.** [La plantilla](frontend/src/app/features/access/pages/login.page.ts)
+  y [sus estilos](frontend/src/app/features/access/pages/login.page.scss) conservan
+  el fondo institucional del merge. El halo, los círculos, los puntos y los arcos
+  están detrás de la tarjeta, fuera del árbol de accesibilidad y sin capturar el
+  puntero. A 480 px o menos se ocultan círculos y puntos. La tarjeta concentra la
+  tarea y las etiquetas identifican los campos. Los iconos de usuario y candado
+  refuerzan esas etiquetas. El botón para mostrar u ocultar la contraseña tiene
+  nombre y estado accesibles propios.
+
+**Decisión provisional.** Conservar la presentación actual. La inspección
+muestra una función de agrupación para las superficies que permanecen y una
+función de identidad para la decoración del login. La revisión técnica respalda
+conservar el diseño aprobado mientras se recoge evidencia sobre qué señales
+ayudan a completar las tareas. H16 sigue pendiente de observación con usuarios.
+
+### Regresión visual del merge a `main`
+
+Ambas revisiones compilaron en modo desarrollo. Se compararon diez pares de
+capturas en Edge 159 a 1440 × 900 y 390 × 844, con respuestas HTTP sintéticas
+y fuentes de respaldo para mantener la ejecución aislada.
+
+| Escenario | Resultado |
+|---|---|
+| Login inicial y validación de campos vacíos | Cuatro pares idénticos píxel a píxel. Se comprobó el cambio de visibilidad de la contraseña y el acceso al proceso de prueba. |
+| Planificación, asignaciones y vencimiento | Cuatro pares con las mismas dimensiones y tres con diferencias de píxeles. La inspección de los estados visibles y de los estilos calculados confirmó la jerarquía por títulos y divisores, con el campo de vencimiento visible al desplazar el contenido. |
+| Listado de evidencias | Dos pares idénticos píxel a píxel. En móvil se comprobó que el desplazamiento horizontal permite llegar al enlace «Cobertura» de la fila. |
+
+El escenario sintético de planificación registró `NG0103` de Angular en ambas
+revisiones. Sus capturas y comprobaciones de estilo aportan evidencia visual;
+la ejecución con backend y la validación funcional de escrituras quedan fuera
+de este recorrido. El registro `resultados.json` acompaña a las capturas.
+
+### Sesión moderada pendiente
+
+Usar cuentas y datos de prueba con personas que desempeñen los perfiles de la
+tabla. Incluir escritorio y móvil, y formular las metas sin nombrar las señales
+visuales que se quieren evaluar.
+
+| Perfil | Tarea | Observar |
+|---|---|---|
+| Usuario que inicia sesión | Entrar con una cuenta de prueba y recuperarse de un intento con campos vacíos | Primer foco o toque, tiempo para encontrar «Ingresar», recuperación y si algún elemento del fondo se confunde con un control |
+| Coordinador | En un proceso activo, encontrar dónde asignar una responsabilidad y dónde fijar el vencimiento de una actividad | Primera sección elegida, retrocesos y señales que permitieron distinguir ambos grupos |
+| Responsable de evidencias | Seleccionar un proceso, localizar una evidencia y abrir su cobertura | Identificación de la fila y de su acción, errores de selección y uso del desplazamiento en móvil |
+
+Registrar finalización al primer intento, tiempo, errores y ayudas por tarea,
+perfil y dispositivo. Preguntar después qué ayudó a encontrar cada acción y qué
+parecía interactivo. Si se repite una dificultad atribuible a una señal visual,
+comparar la versión actual con un ajuste puntual en un prototipo, manteniendo
+datos, textos, acciones e identidad. Usar tareas equivalentes y alternar el
+orden de las versiones. Adoptar el ajuste si reduce la dificultad observada sin
+introducir errores o pérdida de orientación en las demás tareas. Registrar la
+decisión y las capturas de regresión en ambas anchuras. La evidencia de
+laboratorio de este informe no incluye estas observaciones con usuarios.
+
+## Anexo D. Revalidación de H15
+
+Revisión de `main` (`3c2f5b69`) frente a la base estática `8431b2ae` y al
+merge `5f993a49`. Los archivos de sesión del frontend, los interceptores HTTP,
+la declaración de fuentes y la plantilla del gateway son iguales entre las
+tres revisiones. Después del merge se añadieron guardas de rol y se actualizó
+el estado de carga del editor de evidencias. El hallazgo se trata como una
+investigación de comportamiento y configuración, sin severidad asignada ni
+vulnerabilidad confirmada.
+
+### Expiración y recuperación
+
+- El login devuelve `expiresAt` y un token CSRF. `AccessSessionService` guarda
+  el token CSRF en `sessionStorage` de la pestaña y carga `/me`. La identidad
+  queda en memoria. `expiresAt` se declara en el tipo de respuesta, pero el
+  servicio no lo conserva ni programa un aviso. El token opaco de sesión
+  viaja en la cookie `SEC_SESSION`, inaccesible desde JavaScript por `HttpOnly`.
+  [Servicio de sesión](frontend/src/app/features/access/data-access/access-session.service.ts)
+  · [Controlador de sesión](backend/src/main/java/ec/edu/unl/sec/identityaccess/api/SessionController.java)
+  · [Cookie](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie)
+- El backend usa `PT30M` por defecto. Al autenticar una cookie vigente,
+  desplaza el vencimiento persistido al momento de esa petición más el
+  plazo de inactividad. La cookie recibe un `Max-Age` de 30 minutos al entrar y
+  el filtro de autenticación no la vuelve a emitir. El navegador puede perder
+  la cookie al alcanzar el plazo inicial aunque haya habido actividad y el
+  registro del servidor siga vigente. `expiresAt` del login informa el plazo
+  inicial, que puede diferir del vencimiento posterior de ese registro.
+  [Configuración](backend/src/main/resources/application.yml)
+  · [Validación de sesión](backend/src/main/java/ec/edu/unl/sec/identityaccess/application/SessionService.java)
+  · [Filtro de autenticación](backend/src/main/java/ec/edu/unl/sec/identityaccess/infrastructure/SessionAuthenticationFilter.java)
+- Angular no tiene un interceptor central de `401`. Si la guarda llega a
+  consultar `/me` y falla, redirige al login con `returnUrl`. Si ya tiene una
+  identidad en memoria, la guarda puede seguir usando esos datos. Las páginas
+  tratan sus propios errores. En el editor de evidencias, el fallo de guardado
+  muestra un mensaje genérico y el formulario vive en el componente. Al volver
+  a entrar se puede recuperar la URL y abrir el último borrador persistido;
+  los cambios sin guardar dependen de que el editor siga montado.
+  [Guardas](frontend/src/app/features/access/access.guard.ts)
+  · [Editor](frontend/src/app/features/evidence/pages/evidence-editor.page.ts)
+
+### Fuentes y configuración del borde HTTP
+
+- El HTML solicita la hoja de Google Fonts a `fonts.googleapis.com` y abre
+  conexiones anticipadas a ese origen y a `fonts.gstatic.com`, que entrega
+  las fuentes. Las familias declaradas son Comfortaa, Inter y Poppins. El
+  servicio remoto entrega variantes según el navegador y permite conservar la
+  tipografía aprobada con poca gestión local, a cambio de dependencia de red
+  y de enviar al proveedor los metadatos de la solicitud. Si el recurso falla,
+  entran las fuentes de respaldo y pueden cambiar anchos y saltos de línea.
+  Alojar los mismos archivos y pesos bajo el origen de la aplicación evita
+  ese contacto y permite controlar caché y disponibilidad. Requiere mantener
+  licencias, cobertura de caracteres y variantes, y comprobar equivalencia
+  visual y peso de descarga antes de cambiar el mecanismo.
+  [HTML inicial](frontend/src/index.html)
+  · [Entrega de Google Fonts](https://developers.google.com/fonts/docs/technical_considerations)
+- La plantilla Nginx distingue el bloque HTTP que exige TLS y el bloque HTTPS
+  que reenvía `/api/v1/` con verificación del certificado del backend. La ruta
+  general devuelve `404`, por lo que los encabezados del API o de ese gateway
+  no describen por sí solos los del HTML que sirve el frontend. Para verificar
+  CSP, Permissions Policy y política de referencias del frontend se necesita
+  inspeccionar la respuesta del documento en su origen efectivo.
+  [Plantilla Nginx](infrastructure/gateway/nginx.conf)
+  · [Permissions Policy](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Permissions_Policy)
+
+### Comprobación del 2026-12-15 en loopback
+
+Se ejecutó la compilación de desarrollo de `main` en Edge con un perfil nuevo,
+backend en `sqlite-test,d6-mvp-test` y una copia de Nginx 1.28.0 que pasó
+`nginx -t`. La copia cambió puertos, rutas y certificados para el laboratorio.
+Un servidor estático local independiente sirvió Angular y reenvió `/api/v1/`
+al gateway. Se usaron certificados desechables, base SQLite sintética y
+`PT15S` para acelerar la prueba. No se consultó un despliegue institucional.
+
+| Comprobación | Observación |
+|---|---|
+| Plazo de sesión | El login devolvió `201`, `expiresAt` y `SEC_SESSION` con `Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`, `Max-Age=15` y sin atributo `Domain`. Una consulta autenticada devolvió `200` sin un nuevo `Set-Cookie`. Reenviando la cookie sintética con el cliente HTTP del laboratorio, `/me` aún devolvió `200` después del `expiresAt` inicial. Tras un intervalo completo sin actividad devolvió `401 AUTHENTICATION_REQUIRED`. Edge retiró la cookie al vencer su plazo. |
+| Reautenticación y borrador | Con el editor abierto, el guardado tras vencer la cookie devolvió `401` aunque la pestaña aún adjuntaba el token CSRF. El texto escrito seguía visible y el aviso pedía revisar datos y permisos. Al recargar, la guarda envió al login con `returnUrl`, incluidos los parámetros. La reautenticación volvió a la pantalla con los campos vacíos. Volver a introducir los datos y guardar dio `201`, y el borrador persistido se pudo reabrir. |
+| Controles del API | Una escritura de prueba con sesión vigente y sin token CSRF obtuvo `403 CSRF_TOKEN_INVALID`. El preflight del origen local permitido obtuvo `200` con origen explícito y credenciales habilitadas. Un origen fuera de la lista obtuvo `403 CORS_DENIED`. La comprobación directa de `/users` con el rol Responsable agotó el tiempo al esperar la única conexión del perfil SQLite. Ese intento no permitió concluir el resultado del permiso de ese endpoint. |
+| Respuesta del gateway | HTTP devolvió `426` con `Upgrade: TLS/1.2`. En HTTPS, `/me` sin sesión devolvió `401`, con `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY` e identificador de correlación. La respuesta incluyó valores duplicados de HSTS, `Cache-Control: no-store` y `X-Content-Type-Options: nosniff` al atravesar ambas capas. El gateway dio `404` al solicitar la ruta HTML directamente. |
+| Documento y permisos de Edge | El HTML del servidor estático del laboratorio llegó sin CSP ni `Permissions-Policy` ni `Referrer-Policy` explícitas. La política del documento permitía cámara, micrófono y geolocalización. El estado del navegador para las tres era `prompt` y la aplicación no solicitó esos permisos durante el recorrido. Estos resultados corresponden al servidor estático local. |
+| Red de terceros | En el recorrido se observaron tres solicitudes de hoja de estilos a `fonts.googleapis.com` y doce de fuentes a `fonts.gstatic.com`, todas `200`. En esas solicitudes se observó `Referer` y no se observaron cabeceras `Cookie`, `Authorization` ni `X-CSRF-TOKEN`. |
+
+El registro `resultados-h15.json` contiene estados, atributos de cookie y
+encabezados seleccionados, sin valores de cookies, tokens ni formularios.
+La diferencia entre el plazo del navegador y el del servidor, el aviso
+genérico y la pérdida del formulario sin guardar quedan documentados como
+comportamiento reproducido. Para una corrección posterior hay que acordar el
+plazo efectivo de sesión y cómo ofrecer reautenticación sin destruir el
+editor. Una nueva solicitud de guardado debe quedar bajo control del usuario.
+La configuración efectiva del origen institucional del frontend, sus
+certificados y sus políticas de navegador requieren observación autorizada
+en ese entorno.
