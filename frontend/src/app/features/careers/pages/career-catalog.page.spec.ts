@@ -22,6 +22,58 @@ describe('Career catalog',()=>{
     expect(api.saveCareer).toHaveBeenCalledWith({...career.data,name:'Nombre actualizado'},career);expect(page.editingCareer()).toBeNull();
     expect(TestBed.inject(NotificationService).notifications()).toEqual([expect.objectContaining({kind:'success',title:'Catálogo actualizado'})]);
   });
+  it('associates career and unit errors and scopes submission focus to the relevant form',()=>{
+    const fixture=TestBed.createComponent(CareerCatalogPage);fixture.detectChanges();
+    const root=fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('[aria-invalid="true"]')).toBeNull();
+    const careerForm=root.querySelector<HTMLFormElement>('#career-form')!;
+    expect(careerForm.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(false);
+    careerForm.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));
+    expect(document.activeElement).toBe(root.querySelector('#career-code'));
+    const unitForm=root.querySelector<HTMLFormElement>('#unit-form')!;
+    unitForm.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));
+    expect(document.activeElement).toBe(root.querySelector('#unit-code'));
+    for(const [field,error] of [['career-code','career-code-error'],['career-name','career-name-error'],
+      ['career-unit','career-unit-error'],['career-from','career-from-error'],['unit-code','unit-code-error'],['unit-name','unit-name-error']]){
+      const control=root.querySelector(`#${field}`)!;
+      expect(control.getAttribute('aria-invalid')).toBe('true');
+      expect(control.getAttribute('aria-describedby')?.split(/\s+/)).toContain(error);
+      expect(root.querySelectorAll(`#${error}`)).toHaveLength(1);
+      expect(root.querySelector(`#${error}`)?.textContent?.trim()).toBeTruthy();
+    }
+    fixture.componentInstance.careerForm.setValue({...career.data,validUntil:''});
+    fixture.componentInstance.unitForm.setValue(unit.data);
+    fixture.detectChanges();
+    expect(root.querySelector('[aria-invalid="true"]')).toBeNull();
+    expect(root.querySelector('.sigeac-field-error')).toBeNull();
+    expect(root.querySelector('#career-unit')?.getAttribute('aria-describedby')).toBe('career-unit-help');
+    expect(api.saveCareer).not.toHaveBeenCalled();expect(api.saveUnit).not.toHaveBeenCalled();
+  });
+  it('focuses and describes an invalid period and removes the reference after correction',()=>{
+    const fixture=TestBed.createComponent(CareerCatalogPage);fixture.detectChanges();const page=fixture.componentInstance;
+    const root=fixture.nativeElement as HTMLElement;
+    page.careerForm.setValue({...career.data,validUntil:'2019-01-01'});page.saveCareer();
+    expect(document.activeElement).toBe(root.querySelector('#career-until'));
+    expect(root.querySelector('#career-until')?.getAttribute('aria-describedby')).toBe('career-until-help catalog-error');
+    expect(root.querySelector('#catalog-error')?.textContent).toContain('fecha final');
+    page.careerForm.controls.validUntil.setValue('2030-01-01');fixture.detectChanges();
+    expect(root.querySelector('#career-until')?.getAttribute('aria-invalid')).toBe('false');
+    expect(root.querySelector('#career-until')?.getAttribute('aria-describedby')).toBe('career-until-help');
+    expect(root.querySelector('#catalog-error')).toBeNull();
+  });
+  it('associates the existing short-reason error without dropping its help',async()=>{
+    const fixture=TestBed.createComponent(CareerCatalogPage);fixture.detectChanges();
+    const root=fixture.nativeElement as HTMLElement;
+    await fixture.whenStable();
+    const reason=root.querySelector<HTMLTextAreaElement>('#state-reason')!;
+    reason.value='corto';reason.dispatchEvent(new Event('input'));fixture.detectChanges();
+    expect(root.querySelector('#state-reason')?.getAttribute('aria-invalid')).toBe('true');
+    expect(root.querySelector('#state-reason')?.getAttribute('aria-describedby')).toBe('state-reason-help state-reason-error');
+    expect(root.querySelector('#state-reason-error')?.textContent).toContain('al menos 10');
+    reason.value='Motivo de cambio documentado';reason.dispatchEvent(new Event('input'));fixture.detectChanges();
+    expect(root.querySelector('#state-reason')?.getAttribute('aria-describedby')).toBe('state-reason-help');
+    expect(root.querySelector('#state-reason-error')).toBeNull();
+  });
   it('hides mutation forms for a read-only actor',()=>{
     api.access.mockReturnValue(of({canManage:false}));const fixture=TestBed.createComponent(CareerCatalogPage);fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('#career-code')).toBeNull();expect(fixture.nativeElement.textContent).toContain('Carrera sintética');

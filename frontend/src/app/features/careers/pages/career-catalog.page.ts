@@ -1,4 +1,6 @@
-import {ChangeDetectionStrategy, Component, inject, OnInit, signal, ViewEncapsulation} from '@angular/core';
+import {ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, inject, OnInit, signal, ViewEncapsulation} from '@angular/core';
+import {focusFirstInvalidField} from '../../../shared/forms/focus-first-invalid-field';
+import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {NotificationService} from '../../../shared/notifications/notification.service';
 import {userErrorMessage} from '../../../shared/labels/user-error-message';
 import {FormsModule, ReactiveFormsModule, FormBuilder, Validators} from '@angular/forms';
@@ -17,15 +19,23 @@ import {AcademicUnit, Career, CareerApi, CatalogPage} from '../data-access/caree
 })
 export class CareerCatalogPage implements OnInit {
   private readonly notifications = inject(NotificationService);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly changeDetector = inject(ChangeDetectorRef);
   private readonly api=inject(CareerApi); private readonly fb=inject(FormBuilder);
   readonly careers=signal<CatalogPage<Career>|null>(null); readonly units=signal<CatalogPage<AcademicUnit>|null>(null);
   readonly editingCareer=signal<Career|null>(null); readonly editingUnit=signal<AcademicUnit|null>(null); readonly history=signal<CatalogPage<Career>|null>(null);
   private historyCareerId='';
   readonly canManage=signal(false); readonly busy=signal(false); readonly error=signal(''); readonly message=signal('');
   readonly loadingCareers=signal(false); readonly loadingUnits=signal(false); readonly loadingHistory=signal(false);
+  readonly invalidPeriod=signal(false);
   careerQuery='';unitQuery='';reason='';
   readonly unitForm=this.fb.nonNullable.group({code:['',[Validators.required,Validators.maxLength(100)]],name:['',[Validators.required,Validators.maxLength(300)]]});
   readonly careerForm=this.fb.nonNullable.group({code:['',[Validators.required,Validators.maxLength(100)]],name:['',[Validators.required,Validators.maxLength(300)]],academicUnitId:['',Validators.required],validFrom:['',Validators.required],validUntil:['']});
+  constructor() {
+    this.careerForm.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
+      if (this.invalidPeriod()) { this.invalidPeriod.set(false); this.error.set(''); }
+    });
+  }
   ngOnInit(): void {
     this.loadingCareers.set(true);this.loadingUnits.set(true);
     forkJoin({access:this.api.access(),careers:this.api.careers(),units:this.api.units()}).pipe(finalize(()=>{this.loadingCareers.set(false);this.loadingUnits.set(false);})).subscribe({next:result=>{this.canManage.set(result.access.canManage);this.careers.set(result.careers);this.units.set(result.units);},error:error=>this.fail(error)});
@@ -47,10 +57,10 @@ export class CareerCatalogPage implements OnInit {
     if(!this.units()?.items.some(unit=>unit.id===value.data.academicUnitId))this.api.getUnit(value.data.academicUnitId).subscribe({next:unit=>{const current=this.units();if(current)this.units.set({...current,items:[...current.items,unit]});},error:error=>this.fail(error)});
   }
   resetCareer(): void {this.editingCareer.set(null);this.careerForm.reset();}
-  saveUnit(): void {if(this.unitForm.invalid){this.unitForm.markAllAsTouched();return;}this.mutate(this.api.saveUnit(this.unitForm.getRawValue(),this.editingUnit()),'Unidad guardada.',()=>this.resetUnit());}
+  saveUnit(): void {if(this.unitForm.invalid){this.unitForm.markAllAsTouched();focusFirstInvalidField(this.host.nativeElement,this.changeDetector,'#unit-form');return;}this.mutate(this.api.saveUnit(this.unitForm.getRawValue(),this.editingUnit()),'Unidad guardada.',()=>this.resetUnit());}
   saveCareer(): void {
-    if(this.careerForm.invalid){this.careerForm.markAllAsTouched();return;}
-    const data=this.careerForm.getRawValue();if(data.validUntil && data.validUntil<data.validFrom){this.error.set('La fecha final no puede ser anterior a la inicial.');return;}
+    if(this.careerForm.invalid){this.careerForm.markAllAsTouched();focusFirstInvalidField(this.host.nativeElement,this.changeDetector,'#career-form');return;}
+    const data=this.careerForm.getRawValue();if(data.validUntil && data.validUntil<data.validFrom){this.error.set('La fecha final no puede ser anterior a la inicial.');this.invalidPeriod.set(true);focusFirstInvalidField(this.host.nativeElement,this.changeDetector,'#career-form');return;}
     this.mutate(this.api.saveCareer({...data,validUntil:data.validUntil||null},this.editingCareer()),'Carrera guardada.',()=>this.resetCareer());
   }
   changeCareerState(value: Career): void {if(this.reason.trim().length<10){this.error.set('Indique un motivo de al menos 10 caracteres.');return;}this.mutate(this.api.careerState(value,this.reason),'Estado de carrera actualizado.');}

@@ -347,7 +347,7 @@
               minlength="10"
               maxlength="1000"
               placeholder="Describa el motivo de la revocación"
-              [attr.aria-invalid]="revocationReason.touched && revocationReason.invalid ? 'true' : null"
+              [attr.aria-invalid]="revocationReason.touched && revocationReason.invalid ? 'true' : 'false'"
               [attr.aria-describedby]="revocationReason.touched && revocationReason.invalid ? 'revocation-help revocation-error' : 'revocation-help'"
             ></textarea>
             <p id="revocation-help" class="sigeac-help">Mínimo 10 caracteres. El motivo se conserva en el historial.</p>
@@ -410,7 +410,7 @@
             formControlName="username"
             autocomplete="off"
             required
-            [attr.aria-invalid]="createForm.controls.username.touched && createForm.controls.username.invalid ? 'true' : null"
+            [attr.aria-invalid]="createForm.controls.username.touched && createForm.controls.username.invalid ? 'true' : 'false'"
             [attr.aria-describedby]="createForm.controls.username.touched && createForm.controls.username.invalid ? 'new-username-error' : null"
           >
           @if (createForm.controls.username.touched && createForm.controls.username.invalid) {
@@ -428,7 +428,7 @@
             type="text"
             formControlName="displayName"
             required
-            [attr.aria-invalid]="createForm.controls.displayName.touched && createForm.controls.displayName.invalid ? 'true' : null"
+            [attr.aria-invalid]="createForm.controls.displayName.touched && createForm.controls.displayName.invalid ? 'true' : 'false'"
             [attr.aria-describedby]="createForm.controls.displayName.touched && createForm.controls.displayName.invalid ? 'new-name-error' : null"
           >
           @if (createForm.controls.displayName.touched && createForm.controls.displayName.invalid) {
@@ -447,7 +447,7 @@
             formControlName="initialPassword"
             autocomplete="new-password"
             required
-            [attr.aria-invalid]="createForm.controls.initialPassword.touched && createForm.controls.initialPassword.invalid ? 'true' : null"
+            [attr.aria-invalid]="createForm.controls.initialPassword.touched && createForm.controls.initialPassword.invalid ? 'true' : 'false'"
             [attr.aria-describedby]="createForm.controls.initialPassword.touched && createForm.controls.initialPassword.invalid ? 'new-password-help new-password-error' : 'new-password-help'"
           >
           <p id="new-password-help" class="sigeac-help">Mínimo 12 caracteres.</p>

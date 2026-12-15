@@ -32,7 +32,7 @@
                 @if (policies.length) {
                   <select id="policyId" class="sigeac-input" formControlName="policyId" required
                     [attr.aria-describedby]="form.controls.policyId.touched && form.controls.policyId.invalid ? 'exception-policy-error' : null"
-                    [attr.aria-invalid]="form.controls.policyId.touched && form.controls.policyId.invalid ? 'true' : null">
+                    [attr.aria-invalid]="form.controls.policyId.touched && form.controls.policyId.invalid ? 'true' : 'false'">
                     <option value="">Seleccione una política</option>
                     @for (policy of policies; track policy.id) {<option [value]="policy.id">{{policy.label}}</option>}
                   </select>
@@ -46,14 +46,15 @@
               </div>
               <div class="sigeac-field">
                 <label class="sigeac-label" for="targetUserId">Usuario destino <span class="sigeac-required" aria-hidden="true">*</span></label>
-                <select id="targetUserId" class="sigeac-input" formControlName="targetUserId" required [attr.aria-describedby]="!names.users().length ? 'exception-target-help' : null"
-                  [attr.aria-invalid]="form.controls.targetUserId.touched && form.controls.targetUserId.invalid ? 'true' : null">
+                <select id="targetUserId" class="sigeac-input" formControlName="targetUserId" required
+                  [attr.aria-describedby]="form.controls.targetUserId.touched && form.controls.targetUserId.invalid ? (!names.users().length ? 'exception-target-help exception-target-error' : 'exception-target-error') : (!names.users().length ? 'exception-target-help' : null)"
+                  [attr.aria-invalid]="form.controls.targetUserId.touched && form.controls.targetUserId.invalid ? 'true' : 'false'">
                   <option value="">Seleccione un usuario</option>
                   @for (user of names.users(); track user.id) {<option [value]="user.id">{{user.displayName}} ({{user.username}})</option>}
                 </select>
                 @if (!names.users().length) {<p id="exception-target-help" class="sigeac-help">No hay usuarios disponibles para su acceso.</p>}
                 @if (form.controls.targetUserId.touched && form.controls.targetUserId.invalid) {
-                  <p class="sigeac-field-error">Ingrese el usuario destino.</p>
+                  <p id="exception-target-error" class="sigeac-field-error">Ingrese el usuario destino.</p>
                 }
               </div>
             </div>
@@ -67,12 +68,13 @@
               <div class="sigeac-field access-field--career">
                 <label class="sigeac-label" for="careerId">Carrera <span class="sigeac-required" aria-hidden="true">*</span></label>
                 <select id="careerId" class="sigeac-input" formControlName="careerId" required (change)="form.patchValue({processId: '', indicatorId: ''})"
-                  [attr.aria-invalid]="form.controls.careerId.touched && form.controls.careerId.invalid ? 'true' : null">
+                  [attr.aria-describedby]="form.controls.careerId.touched && form.controls.careerId.invalid ? 'exception-career-error' : null"
+                  [attr.aria-invalid]="form.controls.careerId.touched && form.controls.careerId.invalid ? 'true' : 'false'">
                   <option value="">Seleccione una carrera</option>
                   @for (career of names.careers(); track career.id) {<option [value]="career.id">{{career.data.name}}</option>}
                 </select>
                 @if (form.controls.careerId.touched && form.controls.careerId.invalid) {
-                  <p class="sigeac-field-error">Ingrese la carrera.</p>
+                  <p id="exception-career-error" class="sigeac-field-error">Ingrese la carrera.</p>
                 }
               </div>
               <div class="sigeac-field">
@@ -84,7 +86,9 @@
               </div>
               <div class="sigeac-field">
                 <label class="sigeac-label" for="indicatorId">Indicador <span class="sigeac-optional">Opcional</span></label>
-                <select id="indicatorId" class="sigeac-input" formControlName="indicatorId" [attr.aria-describedby]="!form.controls.processId.value ? 'exception-indicator-help' : null">
+                <select id="indicatorId" class="sigeac-input" formControlName="indicatorId"
+                  [attr.aria-invalid]="validationTarget() === 'indicatorId' ? 'true' : 'false'"
+                  [attr.aria-describedby]="validationTarget() === 'indicatorId' ? 'exception-indicator-help exception-form-error' : (!form.controls.processId.value ? 'exception-indicator-help' : null)">
                   <option value="">Todos</option>
                   @for (indicator of availableIndicators(); track indicator.id) {<option [value]="indicator.id">{{indicator.name}}</option>}
                 </select>
@@ -101,17 +105,19 @@
               <div class="sigeac-field">
                 <label class="sigeac-label" for="validFrom">Vigente desde <span class="sigeac-required" aria-hidden="true">*</span></label>
                 <input id="validFrom" class="sigeac-input" type="datetime-local" formControlName="validFrom" required
-                  [attr.aria-invalid]="form.controls.validFrom.touched && form.controls.validFrom.invalid ? 'true' : null">
+                  [attr.aria-describedby]="form.controls.validFrom.touched && form.controls.validFrom.invalid ? 'exception-from-error' : null"
+                  [attr.aria-invalid]="form.controls.validFrom.touched && form.controls.validFrom.invalid ? 'true' : 'false'">
                 @if (form.controls.validFrom.touched && form.controls.validFrom.invalid) {
-                  <p class="sigeac-field-error">Ingrese la fecha y hora de inicio.</p>
+                  <p id="exception-from-error" class="sigeac-field-error">Ingrese la fecha y hora de inicio.</p>
                 }
               </div>
               <div class="sigeac-field">
                 <label class="sigeac-label" for="validTo">Vigente hasta <span class="sigeac-required" aria-hidden="true">*</span></label>
                 <input id="validTo" class="sigeac-input" type="datetime-local" formControlName="validTo" required
-                  [attr.aria-invalid]="form.controls.validTo.touched && form.controls.validTo.invalid ? 'true' : null">
+                  [attr.aria-describedby]="form.controls.validTo.touched && form.controls.validTo.invalid ? 'exception-to-error' : (validationTarget() === 'validTo' ? 'exception-form-error' : null)"
+                  [attr.aria-invalid]="(form.controls.validTo.touched && form.controls.validTo.invalid) || validationTarget() === 'validTo' ? 'true' : 'false'">
                 @if (form.controls.validTo.touched && form.controls.validTo.invalid) {
-                  <p class="sigeac-field-error">Ingrese la fecha y hora de fin.</p>
+                  <p id="exception-to-error" class="sigeac-field-error">Ingrese la fecha y hora de fin.</p>
                 }
               </div>
             </div>
@@ -125,17 +131,17 @@
               <label class="sigeac-label" for="justification">Justificación <span class="sigeac-required" aria-hidden="true">*</span></label>
               <textarea id="justification" class="sigeac-input" formControlName="justification" minlength="10" maxlength="1000" required
                 placeholder="Describa el motivo de la excepción"
-                aria-describedby="exception-justification-help"
-                [attr.aria-invalid]="form.controls.justification.touched && form.controls.justification.invalid ? 'true' : null"></textarea>
+                [attr.aria-describedby]="form.controls.justification.touched && form.controls.justification.invalid ? 'exception-justification-help exception-justification-error' : 'exception-justification-help'"
+                [attr.aria-invalid]="form.controls.justification.touched && form.controls.justification.invalid ? 'true' : 'false'"></textarea>
               <p id="exception-justification-help" class="sigeac-help">Mínimo 10 caracteres. El motivo se conserva en el historial.</p>
               @if (form.controls.justification.touched && form.controls.justification.invalid) {
-                <p class="sigeac-field-error">Ingrese una justificación de al menos 10 caracteres.</p>
+                <p id="exception-justification-error" class="sigeac-field-error">Ingrese una justificación de al menos 10 caracteres.</p>
               }
             </div>
           </fieldset>
 
           @if (error()) {
-            <p class="sigeac-alert sigeac-alert--error mt-5" role="alert">{{ error() }}</p>
+            <p id="exception-form-error" class="sigeac-alert sigeac-alert--error mt-5" role="alert">{{ error() }}</p>
           }
           <div class="access-form-actions">
             <button type="submit" class="sigeac-btn w-full sm:w-auto" [disabled]="submitting()">

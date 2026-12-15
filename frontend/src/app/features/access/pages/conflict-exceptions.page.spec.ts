@@ -84,6 +84,62 @@ describe('ConflictExceptionsPageComponent', () => {
     expect(root.querySelector('.access-form-group:last-child .access-form-actions button')?.getAttribute('type')).toBe('submit');
   });
 
+  it('associates every required-field error, preserves help and focuses the first invalid field', () => {
+    const {fixture, page, api, root} = setup();
+    page.form.reset({validFrom: '', validTo: ''});
+    fixture.detectChanges();
+    expect(root.querySelector('[aria-invalid="true"]')).toBeNull();
+    root.querySelector('form')!.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
+    expect(document.activeElement).toBe(root.querySelector('#policyId'));
+    for (const [field, error] of [
+      ['policyId', 'exception-policy-error'], ['targetUserId', 'exception-target-error'],
+      ['careerId', 'exception-career-error'], ['validFrom', 'exception-from-error'],
+      ['validTo', 'exception-to-error'], ['justification', 'exception-justification-error']
+    ]) {
+      const control = root.querySelector(`#${field}`)!;
+      expect(control.getAttribute('aria-invalid')).toBe('true');
+      expect(control.getAttribute('aria-describedby')?.split(/\s+/)).toContain(error);
+      expect(root.querySelectorAll(`#${error}`)).toHaveLength(1);
+      expect(root.querySelector(`#${error}`)?.textContent?.trim()).toBeTruthy();
+    }
+    expect(root.querySelector('#targetUserId')?.getAttribute('aria-describedby')).toContain('exception-target-help');
+    expect(root.querySelector('#justification')?.getAttribute('aria-describedby')).toContain('exception-justification-help');
+    page.form.patchValue({policyId: 'policy-id', targetUserId: 'target', careerId: 'career',
+      validFrom: '2026-12-01T10:00', validTo: '2026-12-02T10:00', justification: 'Motivo documentado para la excepción'});
+    fixture.detectChanges();
+    expect(root.querySelector('[aria-invalid="true"]')).toBeNull();
+    expect(root.querySelector('.sigeac-field-error')).toBeNull();
+    expect(root.querySelector('#justification')?.getAttribute('aria-describedby')).toBe('exception-justification-help');
+    expect(api.createConflictException).not.toHaveBeenCalled();
+  });
+
+  it('describes target errors even when there is no unavailable-catalogue help', () => {
+    const {fixture, page, root} = setup();
+    page.names.users.set([{id: 'target', displayName: 'Persona sintética', username: 'sintetica', technical: false, active: true, revision: 0}]);
+    page.submit();
+    fixture.detectChanges();
+    expect(root.querySelector('#targetUserId')?.getAttribute('aria-describedby')).toBe('exception-target-error');
+    expect(root.querySelector('#exception-target-help')).toBeNull();
+  });
+
+  it('associates cross-field errors with the affected control and clears them when edited', () => {
+    const {fixture, page, api, root} = setup();
+    page.form.patchValue({targetUserId: 'target', justification: 'Motivo documentado válido', indicatorId: 'indicator'});
+    page.submit();
+    expect(document.activeElement).toBe(root.querySelector('#indicatorId'));
+    expect(root.querySelector('#indicatorId')?.getAttribute('aria-describedby')).toContain('exception-form-error');
+    expect(root.querySelector('#exception-form-error')?.textContent).toContain('requiere un proceso');
+    page.form.patchValue({processId: 'process', validFrom: '2026-12-02T10:00', validTo: '2026-12-01T10:00'});
+    page.submit();
+    expect(document.activeElement).toBe(root.querySelector('#validTo'));
+    expect(root.querySelector('#validTo')?.getAttribute('aria-describedby')).toBe('exception-form-error');
+    page.form.controls.validTo.setValue('2026-12-03T10:00');
+    fixture.detectChanges();
+    expect(root.querySelector('#validTo')?.getAttribute('aria-invalid')).toBe('false');
+    expect(root.querySelector('#exception-form-error')).toBeNull();
+    expect(api.createConflictException).not.toHaveBeenCalled();
+  });
+
   it('preserves process dependency and date ordering restrictions', () => {
     const {page, api} = setup();
     page.form.patchValue({targetUserId: 'target', justification: 'Motivo sintético válido', indicatorId: 'indicator', processId: ''});

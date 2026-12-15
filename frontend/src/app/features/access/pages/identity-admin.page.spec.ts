@@ -1,4 +1,5 @@
 import {TestBed} from '@angular/core/testing';
+import {By} from '@angular/platform-browser';
 import {provideHttpClient} from '@angular/common/http';
 import {provideHttpClientTesting} from '@angular/common/http/testing';
 import {NotificationService} from '../../../shared/notifications/notification.service';
@@ -7,6 +8,7 @@ import {describe, expect, it, vi} from 'vitest';
 import {AccessApi} from '../data-access/access-api.service';
 import {AssignmentView, UserView} from '../data-access/access.models';
 import {IdentityAdminPageComponent} from './identity-admin.page';
+import {AssignmentFormComponent} from '../ui/assignment-form.component';
 
 const user: UserView = {id: 'user', username: 'synthetic', displayName: 'Persona sintetica', technical: false, active: true, revision: 0};
 const assignment: AssignmentView = {id: 'assignment', roleCode: 'RESPONSIBLE', roleName: 'Responsable documental',
@@ -88,7 +90,7 @@ describe('IdentityAdminPageComponent assignment revocation', () => {
     fixture.componentInstance.createForm.controls.username.setValue('usuario.valido');
     fixture.detectChanges();
     expect(root.querySelector('#new-username-error')).toBeNull();
-    expect(root.querySelector('#newUsername')?.getAttribute('aria-invalid')).toBeNull();
+    expect(root.querySelector('#newUsername')?.getAttribute('aria-invalid')).toBe('false');
   });
 
   it('shows required-field errors only after an invalid submit without sending a request', () => {
@@ -114,6 +116,74 @@ describe('IdentityAdminPageComponent assignment revocation', () => {
     fixture.componentInstance.createUser();
     expect(api.createUser).toHaveBeenCalledWith({username: 'demo.usuario', displayName: 'Persona de demostración', initialPassword: 'ClaveDemostracion123', technical: false});
     expect(fixture.componentInstance.createForm.untouched).toBe(true);
+  });
+
+  it('associates every registration error and focuses the next invalid field after correction', () => {
+    const {fixture, api} = setup();
+    const root = fixture.nativeElement as HTMLElement;
+    const form = root.querySelector<HTMLFormElement>('.users-create-form')!;
+    form.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
+    expect(document.activeElement).toBe(root.querySelector('#newUsername'));
+    for (const [field, error] of [['newUsername', 'new-username-error'], ['newDisplayName', 'new-name-error'], ['newPassword', 'new-password-error']]) {
+      const control = root.querySelector(`#${field}`)!;
+      expect(control.getAttribute('aria-invalid')).toBe('true');
+      expect(control.getAttribute('aria-describedby')?.split(/\s+/)).toContain(error);
+      expect(root.querySelectorAll(`#${error}`)).toHaveLength(1);
+      expect(root.querySelector(`#${error}`)?.textContent?.trim()).toBeTruthy();
+    }
+    const username = root.querySelector<HTMLInputElement>('#newUsername')!;
+    username.value = 'usuario.valido';
+    username.dispatchEvent(new Event('input'));
+    form.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
+    expect(document.activeElement).toBe(root.querySelector('#newDisplayName'));
+    expect(username.getAttribute('aria-describedby')).toBeNull();
+    expect(root.querySelector('#new-username-error')).toBeNull();
+    expect(api.createUser).not.toHaveBeenCalled();
+  });
+
+  it('retains revocation guidance while associating and clearing its validation error', () => {
+    const {fixture} = setup();
+    const root = fixture.nativeElement as HTMLElement;
+    const control = root.querySelector<HTMLTextAreaElement>('#revocation-reason')!;
+    control.value = 'corto';
+    control.dispatchEvent(new Event('input'));
+    control.dispatchEvent(new Event('blur'));
+    fixture.detectChanges();
+    expect(control.getAttribute('aria-describedby')).toBe('revocation-help revocation-error');
+    expect(root.querySelector('#revocation-error')?.textContent).toContain('al menos 10');
+    control.value = 'Motivo de revocación documentado';
+    control.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(control.getAttribute('aria-describedby')).toBe('revocation-help');
+    expect(control.getAttribute('aria-invalid')).toBe('false');
+    expect(root.querySelector('#revocation-error')).toBeNull();
+  });
+
+  it('associates validation errors in the embedded assignment form and scopes focus to it', () => {
+    const {fixture, api} = setup();
+    const editor = fixture.debugElement.query(By.directive(AssignmentFormComponent));
+    const component = editor.componentInstance as AssignmentFormComponent;
+    const form = (editor.nativeElement as HTMLElement).querySelector('form')!;
+    component.form.patchValue({validFrom: '', exceptionReason: 'x'.repeat(1001)});
+    component.form.controls.roleCode.setErrors({required: true});
+    form.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
+    expect(document.activeElement).toBe(form.querySelector('#roleCode'));
+    for (const [field, error] of [['roleCode', 'assignment-role-error'], ['careerId', 'assignment-career-error'],
+      ['validFrom', 'assignment-from-error'], ['exceptionReason', 'assignment-reason-error']]) {
+      expect(form.querySelector(`#${field}`)?.getAttribute('aria-invalid')).toBe('true');
+      expect(form.querySelector(`#${field}`)?.getAttribute('aria-describedby')?.split(/\s+/)).toContain(error);
+      expect(form.querySelector(`#${error}`)?.textContent?.trim()).toBeTruthy();
+    }
+    expect(api.assign).not.toHaveBeenCalled();
+    component.form.patchValue({roleCode: 'PROCESS_AUTHORITY', careerId: 'career', validFrom: '2026-12-02T10:00',
+      validUntil: '2026-12-01T10:00', exceptionReason: ''});
+    component.submit();
+    expect(document.activeElement).toBe(form.querySelector('#validUntil'));
+    expect(form.querySelector('#validUntil')?.getAttribute('aria-describedby')).toContain('assignment-form-error');
+    component.form.controls.validUntil.setValue('');fixture.detectChanges();
+    expect(form.querySelector('[aria-invalid="true"]')).toBeNull();
+    expect(form.querySelector('#assignment-form-error')).toBeNull();
+    expect(form.querySelector('#validUntil')?.getAttribute('aria-describedby')).toBe('assignment-until-help');
   });
 
   it('omits the type column while preserving service-account identification and original values', () => {

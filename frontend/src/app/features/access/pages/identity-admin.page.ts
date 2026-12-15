@@ -1,6 +1,8 @@
 import {
   ChangeDetectionStrategy,
+  ChangeDetectorRef,
   Component,
+  ElementRef,
   OnInit,
   ViewEncapsulation,
   inject,
@@ -16,6 +18,7 @@ import { DisplayLabelPipe } from '../../../shared/labels/display-label.pipe';
 import {NotificationService} from '../../../shared/notifications/notification.service';
 import {EntityNamesService} from '../../../shared/labels/entity-names.service';
 import {accessDate} from '../../../shared/labels/access-date';
+import {focusFirstInvalidField} from '../../../shared/forms/focus-first-invalid-field';
 
 @Component({
   selector: 'sec-identity-admin',
@@ -32,6 +35,8 @@ export class IdentityAdminPageComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly api = inject(AccessApi);
   private readonly notifications = inject(NotificationService);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly changeDetector = inject(ChangeDetectorRef);
 
   readonly users = signal<readonly UserView[]>([]);
   readonly assignments = signal<readonly AssignmentView[]>([]);
@@ -82,6 +87,7 @@ export class IdentityAdminPageComponent implements OnInit {
   createUser(): void {
     if (this.createForm.invalid) {
       this.createForm.markAllAsTouched();
+      focusFirstInvalidField(this.host.nativeElement, this.changeDetector, '.users-create-form');
       return;
     }
     this.creating.set(true);

@@ -1062,3 +1062,75 @@ cancelación. No se sustituye un fallo por una colección vacía.
   **11 suites, 77 pruebas PASS**, salida 0, incluida la prueba adicional H02.
 - Sin navegador, lint, build de producción ni despliegue. No se declara
   validación end-to-end contra backend vivo ni se cierra la issue en GitHub.
+
+## Anexo J. Issue #13 / H05 — errores asociados a campos y foco de corrección
+
+Revalidación el 2026-12-15 sobre HEAD `ec7cfed7` (H02). El hallazgo estático
+del 2026-12-08 sobre `8431b2a` y cambios locales, anterior a `5f993a4`, solo
+seguía vigente parcialmente: `identity-admin.page.html` ya relacionaba errores
+de creación y revocación; Conflictos y Catálogo conservaban mensajes visibles
+sin IDs o sin referencias desde los campos inválidos. El envío inválido no
+enfocaba los errores y los botones de catálogo impedían activar su validación.
+
+### Corrección sin rediseño
+
+- Se reutiliza el patrón del login: ID estable del mensaje, asociación mediante
+  `aria-describedby` solo cuando corresponde y conservación de ayudas. No se
+  cambia el nombre accesible ni se sustituye una etiqueta por el error.
+- Conflictos: política, usuario, carrera, fechas y justificación. Los errores
+  de dependencia del indicador y orden temporal, ya existentes, se asocian al
+  campo afectado mediante el aviso general con ID estable; se limpian al editar.
+- Catálogo: código/nombre de carrera y unidad, unidad académica y fecha inicial.
+  También se asocian la vigencia final inválida y el mensaje existente de motivo
+  corto. Se conserva la guía de unidad, fecha final y motivo de cambio de estado.
+- Usuarios: se preservan las asociaciones ya implementadas para creación y
+  revocación. El formulario embebido `assignment-form.component.ts` completa
+  relaciones de función, motivo y validación entre campos, y el foco de envío.
+- Los campos usan `aria-invalid="false"` antes de mostrar errores y tras
+  corregirlos, para evitar invalidación anticipada en tecnologías de asistencia.
+- El helper compartido `focus-first-invalid-field.ts` actualiza el DOM antes
+  de mover el foco; cada llamada se limita al formulario enviado. Así los IDs
+  y mensajes ya existen cuando el campo recibe el foco. No se cambia el orden
+  de tabulación ni se introducen valores de `tabindex` positivos.
+- Catálogo mantiene los botones bloqueados durante el envío, pero permite
+  activar un formulario inválido para revelar errores; sus handlers siguen
+  validando antes de llamar a la API. No se alteran validadores, DTO, permisos,
+  contratos, estilos, identidad visual ni implementación de H03.
+
+### Evidencia ejecutada
+
+- Suites dirigidas de Usuarios, Conflictos, Catálogo y Login: **46 pruebas
+  PASS** antes de añadir el caso adicional de asignaciones embebidas.
+- Regresión final: las cuatro suites anteriores, evidencias, las cuatro de H04
+  y la tabla compartida: **15 suites, 124 pruebas PASS**, salida 0. Se corrigió
+  una prueba de `ngModel` para usar eventos de entrada y otra de asignaciones
+  para respetar el tipo de control existente; no se cambiaron tipos productivos.
+- Navegador: `NODE_PATH="$PWD/node_modules" npx playwright test --config=playwright.field-errors.config.ts --output=/tmp/opencode/h05-playwright`
+  desde `frontend`: **5 pruebas PASS** en Chromium `156.0.8078.4`. El runner
+  inicia y detiene Angular en loopback, configuración de demostración, con
+  HTTP interceptado y fixtures sintéticos; no usa credenciales ni backend vivo.
+  Comprueba Enter/Tab, foco, corrección y descripciones accesibles calculadas
+  con `toHaveAccessibleDescription`, además de IDs únicos y referencias DOM.
+- Se instaló únicamente el navegador Chromium y sus componentes de Playwright
+  con `npx playwright install chromium`; no se modificaron dependencias ni
+  lockfile. No se ejecutaron lint, build de producción ni despliegue.
+
+### Lector de pantalla: aceptación manual pendiente
+
+No se ejecutó NVDA, JAWS, VoiceOver ni Orca. El cálculo automatizado de la
+descripción accesible no acredita el anuncio auditivo real. Para completar la
+aceptación, con sesión y catálogos sintéticos autorizados:
+
+1. Activar el lector y recorrer con Tab los formularios de registro de usuario,
+   asignación, excepción, carrera y unidad; no debe anunciar errores antes de
+   interacción. Las políticas deben ser opciones reales configuradas.
+2. Activar el envío vacío con Enter: comprobar que el foco llega al primer
+   inválido y se anuncian etiqueta, estado inválido y mensaje correspondiente.
+3. Recorrer y corregir cada campo; comprobar que se conserva la ayuda y deja
+   de anunciarse el error corregido. Repetir con motivo de revocación y con
+   indicador sin proceso / vigencia invertida, sin realizar escrituras reales.
+4. Registrar lector, navegador, versiones y resultado por formulario. Hasta esa
+   comprobación, no se declara aceptación auditiva ni conformidad WCAG global.
+
+No se cerró ni modificó la issue en GitHub. Las pruebas de navegador de esta
+sección son de interfaz con mocks HTTP, no recorridos end-to-end de dominio.

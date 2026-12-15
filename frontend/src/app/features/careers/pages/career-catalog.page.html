@@ -64,7 +64,7 @@
   </header>
 
   @if (error()) {
-    <p class="sigeac-alert sigeac-alert--error mt-5" role="alert">
+    <p id="catalog-error" class="sigeac-alert sigeac-alert--error mt-5" role="alert">
       <svg
         viewBox="0 0 24 24"
         fill="none"
@@ -118,7 +118,7 @@
     </div>
 
     @if (canManage()) {
-      <form [formGroup]="careerForm" (ngSubmit)="saveCareer()" novalidate class="p-5 sm:p-6">
+      <form id="career-form" [formGroup]="careerForm" (ngSubmit)="saveCareer()" novalidate class="p-5 sm:p-6">
         <div class="grid gap-4 md:grid-cols-2">
           <div class="sigeac-field">
             <label class="sigeac-label" for="career-code">
@@ -132,10 +132,11 @@
               autocomplete="off"
               required
               maxlength="100"
-              [attr.aria-invalid]="careerForm.controls.code.touched && careerForm.controls.code.invalid ? 'true' : null"
+              [attr.aria-invalid]="careerForm.controls.code.touched && careerForm.controls.code.invalid ? 'true' : 'false'"
+              [attr.aria-describedby]="careerForm.controls.code.touched && careerForm.controls.code.invalid ? 'career-code-error' : null"
             >
             @if (careerForm.controls.code.touched && careerForm.controls.code.invalid) {
-              <p class="sigeac-field-error">Ingrese un código de hasta 100 caracteres.</p>
+              <p id="career-code-error" class="sigeac-field-error">Ingrese un código de hasta 100 caracteres.</p>
             }
           </div>
 
@@ -151,10 +152,11 @@
               autocomplete="off"
               required
               maxlength="300"
-              [attr.aria-invalid]="careerForm.controls.name.touched && careerForm.controls.name.invalid ? 'true' : null"
+              [attr.aria-invalid]="careerForm.controls.name.touched && careerForm.controls.name.invalid ? 'true' : 'false'"
+              [attr.aria-describedby]="careerForm.controls.name.touched && careerForm.controls.name.invalid ? 'career-name-error' : null"
             >
             @if (careerForm.controls.name.touched && careerForm.controls.name.invalid) {
-              <p class="sigeac-field-error">Ingrese un nombre de hasta 300 caracteres.</p>
+              <p id="career-name-error" class="sigeac-field-error">Ingrese un nombre de hasta 300 caracteres.</p>
             }
           </div>
 
@@ -167,7 +169,8 @@
               class="sigeac-input"
               formControlName="academicUnitId"
               required
-              [attr.aria-invalid]="careerForm.controls.academicUnitId.touched && careerForm.controls.academicUnitId.invalid ? 'true' : null"
+              [attr.aria-invalid]="careerForm.controls.academicUnitId.touched && careerForm.controls.academicUnitId.invalid ? 'true' : 'false'"
+              [attr.aria-describedby]="careerForm.controls.academicUnitId.touched && careerForm.controls.academicUnitId.invalid ? 'career-unit-help career-unit-error' : 'career-unit-help'"
             >
               <option value="">Seleccione una unidad activa</option>
               @for (unit of units()?.items ?? []; track unit.id) {
@@ -176,9 +179,9 @@
                 }
               }
             </select>
-            <p class="sigeac-help">Solo se muestran unidades activas; puede buscarlas en la sección inferior.</p>
+            <p id="career-unit-help" class="sigeac-help">Solo se muestran unidades activas; puede buscarlas en la sección inferior.</p>
             @if (careerForm.controls.academicUnitId.touched && careerForm.controls.academicUnitId.invalid) {
-              <p class="sigeac-field-error">Seleccione una unidad académica activa.</p>
+              <p id="career-unit-error" class="sigeac-field-error">Seleccione una unidad académica activa.</p>
             }
           </div>
 
@@ -192,10 +195,11 @@
               type="date"
               formControlName="validFrom"
               required
-              [attr.aria-invalid]="careerForm.controls.validFrom.touched && careerForm.controls.validFrom.invalid ? 'true' : null"
+              [attr.aria-invalid]="careerForm.controls.validFrom.touched && careerForm.controls.validFrom.invalid ? 'true' : 'false'"
+              [attr.aria-describedby]="careerForm.controls.validFrom.touched && careerForm.controls.validFrom.invalid ? 'career-from-error' : null"
             >
             @if (careerForm.controls.validFrom.touched && careerForm.controls.validFrom.invalid) {
-              <p class="sigeac-field-error">Ingrese la fecha de inicio de vigencia.</p>
+              <p id="career-from-error" class="sigeac-field-error">Ingrese la fecha de inicio de vigencia.</p>
             }
           </div>
 
@@ -206,8 +210,10 @@
               class="sigeac-input"
               type="date"
               formControlName="validUntil"
+              [attr.aria-invalid]="invalidPeriod() ? 'true' : 'false'"
+              [attr.aria-describedby]="invalidPeriod() ? 'career-until-help catalog-error' : 'career-until-help'"
             >
-            <p class="sigeac-help">Déjelo vacío si la carrera no tiene fecha de finalización.</p>
+            <p id="career-until-help" class="sigeac-help">Déjelo vacío si la carrera no tiene fecha de finalización.</p>
           </div>
         </div>
 
@@ -234,7 +240,7 @@
               Cancelar edición
             </button>
           }
-          <button type="submit" class="sigeac-btn w-full sm:w-auto" [disabled]="busy() || careerForm.invalid">
+          <button type="submit" class="sigeac-btn w-full sm:w-auto" [disabled]="busy()">
             @if (busy()) {
               <svg class="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                 <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2" opacity="0.25" />
@@ -522,10 +528,12 @@
                 minlength="10"
                 maxlength="4000"
                 placeholder="Describa el motivo del cambio de estado"
+                [attr.aria-invalid]="reason.length > 0 && reason.trim().length < 10 ? 'true' : 'false'"
+                [attr.aria-describedby]="reason.length > 0 && reason.trim().length < 10 ? 'state-reason-help state-reason-error' : 'state-reason-help'"
               ></textarea>
-              <p class="sigeac-help">Mínimo 10 caracteres. El motivo se conserva en el historial.</p>
+              <p id="state-reason-help" class="sigeac-help">Mínimo 10 caracteres. El motivo se conserva en el historial.</p>
               @if (reason.length > 0 && reason.trim().length < 10) {
-                <p class="sigeac-field-error">Ingrese un motivo de al menos 10 caracteres.</p>
+                <p id="state-reason-error" class="sigeac-field-error">Ingrese un motivo de al menos 10 caracteres.</p>
               }
             </div>
           </div>
@@ -782,7 +790,7 @@
     </div>
 
     @if (canManage()) {
-      <form [formGroup]="unitForm" (ngSubmit)="saveUnit()" novalidate class="p-5 sm:p-6">
+      <form id="unit-form" [formGroup]="unitForm" (ngSubmit)="saveUnit()" novalidate class="p-5 sm:p-6">
         <div class="grid gap-4 md:grid-cols-2">
           <div class="sigeac-field">
             <label class="sigeac-label" for="unit-code">
@@ -796,10 +804,11 @@
               autocomplete="off"
               required
               maxlength="100"
-              [attr.aria-invalid]="unitForm.controls.code.touched && unitForm.controls.code.invalid ? 'true' : null"
+              [attr.aria-invalid]="unitForm.controls.code.touched && unitForm.controls.code.invalid ? 'true' : 'false'"
+              [attr.aria-describedby]="unitForm.controls.code.touched && unitForm.controls.code.invalid ? 'unit-code-error' : null"
             >
             @if (unitForm.controls.code.touched && unitForm.controls.code.invalid) {
-              <p class="sigeac-field-error">Ingrese un código de hasta 100 caracteres.</p>
+              <p id="unit-code-error" class="sigeac-field-error">Ingrese un código de hasta 100 caracteres.</p>
             }
           </div>
 
@@ -815,10 +824,11 @@
               autocomplete="off"
               required
               maxlength="300"
-              [attr.aria-invalid]="unitForm.controls.name.touched && unitForm.controls.name.invalid ? 'true' : null"
+              [attr.aria-invalid]="unitForm.controls.name.touched && unitForm.controls.name.invalid ? 'true' : 'false'"
+              [attr.aria-describedby]="unitForm.controls.name.touched && unitForm.controls.name.invalid ? 'unit-name-error' : null"
             >
             @if (unitForm.controls.name.touched && unitForm.controls.name.invalid) {
-              <p class="sigeac-field-error">Ingrese un nombre de hasta 300 caracteres.</p>
+              <p id="unit-name-error" class="sigeac-field-error">Ingrese un nombre de hasta 300 caracteres.</p>
             }
           </div>
         </div>
@@ -846,7 +856,7 @@
               Cancelar edición
             </button>
           }
-          <button type="submit" class="sigeac-btn w-full sm:w-auto" [disabled]="busy() || unitForm.invalid">
+          <button type="submit" class="sigeac-btn w-full sm:w-auto" [disabled]="busy()">
             @if (busy()) {
               <svg class="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                 <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2" opacity="0.25" />

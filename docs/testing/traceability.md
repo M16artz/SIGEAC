@@ -5,6 +5,25 @@ quickstart/restauración ejecutados. Las tablas históricas conservan el alcance
 de sus fechas; la matriz de cierre al final registra la verificación actual.
 T111 sigue pendiente de aprobación humana.
 
+## Corrección frontend #13 / H05 — 2026-12-15
+
+Revalidación sobre `ec7cfed7`: creación de usuarios y revocación ya asociaban
+sus errores; Conflictos y Catálogo conservaban mensajes sin asociación.
+Se mantiene el patrón del login: IDs estables y `aria-describedby`
+condicional, sin reemplazar etiquetas ni eliminar ayudas persistentes.
+
+| Criterio | Implementación | Pruebas |
+|---|---|---|
+| Cada campo inválido tiene error asociado | `conflict-exceptions.page.html`, `career-catalog.page.html`; se conservan asociaciones de `identity-admin.page.html` y se completan las del formulario de asignaciones embebido. Validación entre campos enlaza el aviso existente al indicador o fecha afectados. | Suites de las tres páginas: IDs únicos, mensaje presente, ayudas conservadas, referencias y estado limpiados al corregir, límites y payload existentes. |
+| El foco permite corregir sin perder datos | `focus-first-invalid-field.ts` renderiza los errores antes de enfocar el primer campo inválido, dentro del formulario enviado. Los botones de catálogo permiten mostrar errores al enviar; el handler sigue bloqueando datos inválidos. | Envío de formulario, avance al siguiente error, foco independiente de carrera/unidad y del formulario de asignaciones, ausencia de mutación inválida. |
+| Teclado y descripción accesible | `tests/e2e/field-errors.spec.ts` y `frontend/playwright.field-errors.config.ts`, con fixtures HTTP sintéticos. | **5 pruebas Chromium PASS**: usuario, asignación, excepción, carrera y unidad; activación con Enter, navegación con Tab y corrección, `toHaveAccessibleDescription` y relaciones DOM. |
+
+**Verificación final:** **124 pruebas unitarias PASS en 15 suites**, con
+regresión de H01, H02 y H04; **5 pruebas de navegador PASS**. No se modificó
+H03. La aceptación con lector de pantalla real sigue **pendiente**; las
+descripciones accesibles automatizadas no sustituyen una prueba auditiva.
+Procedimiento y límites en `frontend-audit.md`, anexo J.
+
 ## Corrección frontend #10 / H02 — 2026-12-15
 
 Revalidación sobre `127cf31e`: la consulta y el filtro por versión ya existían,

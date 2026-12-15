@@ -1,4 +1,6 @@
-import { ChangeDetectionStrategy, Component, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, inject, input, output, signal } from '@angular/core';
+import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
+import {focusFirstInvalidField} from '../../../shared/forms/focus-first-invalid-field';
 import {EntityNamesService} from '../../../shared/labels/entity-names.service';
 import {NotificationService} from '../../../shared/notifications/notification.service';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -27,11 +29,16 @@ import { DisplayLabelPipe } from '../../../shared/labels/display-label.pipe';
           <label class="sigeac-label" for="roleCode">
             Función <span class="sigeac-required" aria-hidden="true">*</span>
           </label>
-          <select id="roleCode" class="sigeac-input" formControlName="roleCode" required>
+          <select id="roleCode" class="sigeac-input" formControlName="roleCode" required
+            [attr.aria-invalid]="form.controls.roleCode.touched && form.controls.roleCode.invalid ? 'true' : 'false'"
+            [attr.aria-describedby]="form.controls.roleCode.touched && form.controls.roleCode.invalid ? 'assignment-role-error' : null">
             @for (role of roles; track role.code) {
               <option [value]="role.code">{{ role.code | displayLabel }}</option>
             }
           </select>
+          @if (form.controls.roleCode.touched && form.controls.roleCode.invalid) {
+            <p id="assignment-role-error" class="sigeac-field-error">Seleccione una función.</p>
+          }
         </div>
 
         <div class="sigeac-field">
@@ -44,7 +51,7 @@ import { DisplayLabelPipe } from '../../../shared/labels/display-label.pipe';
             formControlName="careerId"
             (change)="form.patchValue({processId: '', indicatorId: ''})"
             required
-            [attr.aria-invalid]="form.controls.careerId.touched && form.controls.careerId.invalid ? 'true' : null"
+            [attr.aria-invalid]="form.controls.careerId.touched && form.controls.careerId.invalid ? 'true' : 'false'"
             [attr.aria-describedby]="form.controls.careerId.touched && form.controls.careerId.invalid ? 'assignment-career-help assignment-career-error' : 'assignment-career-help'"
           ><option value="">Seleccione una carrera</option>
             @for (career of names.careers(); track career.id) {<option [value]="career.id">{{career.data.name}}</option>}
@@ -75,7 +82,8 @@ import { DisplayLabelPipe } from '../../../shared/labels/display-label.pipe';
             id="indicatorId"
             class="sigeac-input"
             formControlName="indicatorId"
-            aria-describedby="assignment-indicator-help"
+            [attr.aria-invalid]="validationTarget() === 'indicatorId' ? 'true' : 'false'"
+            [attr.aria-describedby]="validationTarget() === 'indicatorId' ? 'assignment-indicator-help assignment-form-error' : 'assignment-indicator-help'"
           ><option value="">Todos</option>
             @for (indicator of availableIndicators(); track indicator.id) {<option [value]="indicator.id">{{indicator.name}}</option>}
           </select>
@@ -92,7 +100,7 @@ import { DisplayLabelPipe } from '../../../shared/labels/display-label.pipe';
             type="datetime-local"
             formControlName="validFrom"
             required
-            [attr.aria-invalid]="form.controls.validFrom.touched && form.controls.validFrom.invalid ? 'true' : null"
+            [attr.aria-invalid]="form.controls.validFrom.touched && form.controls.validFrom.invalid ? 'true' : 'false'"
             [attr.aria-describedby]="form.controls.validFrom.touched && form.controls.validFrom.invalid ? 'assignment-from-error' : null"
           >
           @if (form.controls.validFrom.touched && form.controls.validFrom.invalid) {
@@ -107,7 +115,8 @@ import { DisplayLabelPipe } from '../../../shared/labels/display-label.pipe';
             class="sigeac-input"
             type="datetime-local"
             formControlName="validUntil"
-            aria-describedby="assignment-until-help"
+            [attr.aria-invalid]="validationTarget() === 'validUntil' ? 'true' : 'false'"
+            [attr.aria-describedby]="validationTarget() === 'validUntil' ? 'assignment-until-help assignment-form-error' : 'assignment-until-help'"
           >
           <p id="assignment-until-help" class="sigeac-help">Debe ser posterior al inicio de vigencia.</p>
         </div>
@@ -120,12 +129,17 @@ import { DisplayLabelPipe } from '../../../shared/labels/display-label.pipe';
           class="sigeac-input"
           formControlName="exceptionReason"
           maxlength="1000"
+          [attr.aria-invalid]="form.controls.exceptionReason.touched && form.controls.exceptionReason.invalid ? 'true' : 'false'"
+          [attr.aria-describedby]="form.controls.exceptionReason.touched && form.controls.exceptionReason.invalid ? 'assignment-reason-error' : null"
           placeholder="Explique la excepción si la asignación no sigue el flujo habitual"
         ></textarea>
+        @if (form.controls.exceptionReason.touched && form.controls.exceptionReason.invalid) {
+          <p id="assignment-reason-error" class="sigeac-field-error">La justificación admite hasta 1000 caracteres.</p>
+        }
       </div>
 
       @if (error()) {
-        <p class="sigeac-alert sigeac-alert--error" role="alert">
+        <p id="assignment-form-error" class="sigeac-alert sigeac-alert--error" role="alert">
           <svg
             viewBox="0 0 24 24"
             fill="none"
@@ -164,10 +178,13 @@ export class AssignmentFormComponent {
   private readonly fb = inject(FormBuilder);
   private readonly api = inject(AccessApi);
   private readonly notifications = inject(NotificationService);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly changeDetector = inject(ChangeDetectorRef);
   readonly roles = PILOT_ROLES;
   readonly submitting = signal(false);
   readonly error = signal<string | null>(null);
   readonly success = signal(false);
+  readonly validationTarget = signal<'indicatorId' | 'validUntil' | null>(null);
   readonly form = this.fb.nonNullable.group({
     roleCode: [PILOT_ROLES[0].code, Validators.required],
     careerId: ['', [Validators.required]],
@@ -178,12 +195,19 @@ export class AssignmentFormComponent {
     exceptionReason: ['']
   });
 
+  constructor() {
+    this.form.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
+      if (this.validationTarget()) { this.validationTarget.set(null); this.error.set(null); }
+    });
+  }
+
   availableProcesses() { return this.names.processes().filter(item => item.careerId === this.form.controls.careerId.value); }
   availableIndicators() { return this.availableProcesses().find(item => item.id === this.form.controls.processId.value)?.indicators ?? []; }
 
   submit(): void {
     if (this.form.invalid) {
       this.form.markAllAsTouched();
+      focusFirstInvalidField(this.host.nativeElement, this.changeDetector, 'form');
       return;
     }
     const raw = this.form.getRawValue();
@@ -191,12 +215,16 @@ export class AssignmentFormComponent {
     const indicatorId = emptyToNull(raw.indicatorId);
     if (indicatorId && !processId) {
       this.error.set('El indicador requiere un proceso.');
+      this.validationTarget.set('indicatorId');
+      focusFirstInvalidField(this.host.nativeElement, this.changeDetector, 'form');
       return;
     }
     const validFrom = new Date(raw.validFrom);
     const validUntil = raw.validUntil ? new Date(raw.validUntil) : null;
     if (validUntil && validUntil <= validFrom) {
       this.error.set('La vigencia final debe ser posterior a la inicial.');
+      this.validationTarget.set('validUntil');
+      focusFirstInvalidField(this.host.nativeElement, this.changeDetector, 'form');
       return;
     }
     const command: AssignmentCommand = {
