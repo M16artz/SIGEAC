@@ -2,7 +2,7 @@ import {DatePipe} from '@angular/common';
 import {ChangeDetectionStrategy, Component, OnDestroy, OnInit, inject, signal} from '@angular/core';
 import {NotificationService} from '../../../shared/notifications/notification.service';
 import {FormsModule} from '@angular/forms';
-import {Subscription, switchMap} from 'rxjs';
+import {Subscription, finalize, switchMap} from 'rxjs';
 import {ProcessApi, ProcessView} from '../../processes/data-access/process-api.service';
 import {AcademicEvaluationApi, ManualEvaluationView} from '../data-access/academic-evaluation-api.service';
 import {DisplayLabelPipe} from '../../../shared/labels/display-label.pipe';
@@ -45,8 +45,10 @@ import {RouterLink} from '@angular/router';
         @for (i of indicators(); track i.id) { <option [value]="i.id">{{i.code}} · {{i.name}}</option> }
       </select></div>
       </div></div>
+      @if (processesLoading()) { <p role="status">Consultando procesos autorizados…</p> }
       @if (loading()) { <p role="status">Consultando valoraciones…</p> }
       @if (error()) { <p role="alert">{{error()}}</p> }
+      @if (message()) { <p role="status">{{message()}}</p> }
       @if (processId && indicatorId) { <button type="button" (click)="load()" [disabled]="loading() || saving()">Recargar valoración</button> }
       @if (view(); as v) {
         <p>Método de la versión publicada: {{v.method}}</p>
@@ -110,13 +112,14 @@ export class IndicatorEvaluationPage implements OnInit, OnDestroy {
   readonly view = signal<ManualEvaluationView | null>(null);
   readonly versions = signal<readonly string[]>([]);
   readonly loading = signal(false);
+  readonly processesLoading = signal(true);
   readonly saving = signal(false);
   readonly error = signal('');
   readonly message = signal('');
   processId = ''; indicatorId = ''; ratingOptionId = ''; justification = ''; limitations = '';
   selected: string[] = [];
   ngOnInit(): void {
-    this.listing = this.processApi.list().subscribe({next: rows => this.processes.set(rows), error: e => this.fail(e)});
+    this.listing = this.processApi.list().pipe(finalize(() => this.processesLoading.set(false))).subscribe({next: rows => this.processes.set(rows), error: e => this.fail(e)});
   }
   ngOnDestroy(): void { this.request?.unsubscribe(); this.listing?.unsubscribe(); }
   selectProcess(id: string): void {

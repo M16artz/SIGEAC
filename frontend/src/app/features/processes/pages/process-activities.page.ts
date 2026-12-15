@@ -30,7 +30,7 @@ import {ProcessActivity, ProcessApi, ProcessView} from '../data-access/process-a
         <div class="sigeac-table-scroll" tabindex="0" role="region" aria-label="Actividades del proceso">
         <table class="sigeac-table-layout sigeac-table-layout--activities">
           <caption>Actividades visibles en su ámbito</caption>
-          <thead><tr><th>Actividad</th><th>Indicador</th><th>Vencimiento (hora local)</th><th>Estado</th></tr></thead>
+          <thead><tr><th scope="col">Actividad</th><th scope="col">Indicador</th><th scope="col">Vencimiento (hora local)</th><th scope="col">Estado</th></tr></thead>
           <tbody>
             @for (activity of activities(); track activity.id) {
               <tr><td>{{activity.title}}</td><td>{{indicatorName(activity.indicatorId)}}</td>
@@ -39,7 +39,7 @@ import {ProcessActivity, ProcessApi, ProcessView} from '../data-access/process-a
           </tbody>
         </table>
         </div>
-      } @else { <p>No hay actividades para sus asignaciones vigentes.</p> }
+      } @else { <p role="status">No hay actividades para sus asignaciones vigentes.</p> }
     }
     </section>
     </div>

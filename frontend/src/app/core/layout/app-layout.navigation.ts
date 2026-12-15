@@ -89,11 +89,11 @@ export const NAV_MODULES: readonly NavModule[] = [
     id: 'evidence',
     label: 'Evidencias',
     icon: ICONS.file,
-    roles: ['RESPONSIBLE'],
+    roles: ['RESPONSIBLE', 'FUNCTIONAL_ADMIN', 'COORDINATOR'],
     items: [
-      {label: 'Bandeja de evidencias', path: '/evidence', icon: ICONS.file},
-      {label: 'Nueva evidencia', path: '/evidence/new', icon: ICONS.plus},
-      {label: 'Auditoría de evidencias', path: '/evidence/audit', icon: ICONS.audit}
+      {label: 'Bandeja de evidencias', path: '/evidence', icon: ICONS.file, roles: ['RESPONSIBLE']},
+      {label: 'Nueva evidencia', path: '/evidence/new', icon: ICONS.plus, roles: ['RESPONSIBLE']},
+      {label: 'Auditoría de evidencias', path: '/evidence/audit', icon: ICONS.audit, roles: ['FUNCTIONAL_ADMIN', 'COORDINATOR']}
     ]
   },
   {

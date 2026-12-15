@@ -18,7 +18,7 @@ import {DisplayLabelPipe} from '../../../shared/labels/display-label.pipe';
       <h2>Evidencias</h2>
       <p>Consulte las versiones y coberturas documentales de su ámbito vigente.</p>
     </header>
-    <section class="sigeac-page-body">
+    <section class="sigeac-page-body" [attr.aria-busy]="loading()">
       <label for="evidence-process">Proceso</label>
       <select id="evidence-process" [ngModel]="processId" (ngModelChange)="selectProcess($event)">
         <option value="">Seleccione un proceso</option>
@@ -30,9 +30,11 @@ import {DisplayLabelPipe} from '../../../shared/labels/display-label.pipe';
         <a routerLink="new" [queryParams]="{processId}">Nueva evidencia</a>
       }
       @if (error()) { <p role="alert">{{error()}}</p> }
-      @if (!processId) {
+      @if (loading()) {
+        <p role="status">Cargando evidencias del proceso…</p>
+      } @else if (!processId) {
         <p role="status">Seleccione un proceso para consultar sus evidencias.</p>
-      } @else if (!loading() && items().length === 0) {
+      } @else if (items().length === 0) {
         <p role="status">No hay evidencias en el proceso seleccionado.</p>
       } @else if (items().length > 0) {
         <div class="sigeac-table-scroll" tabindex="0" role="region" aria-label="Evidencias del proceso">

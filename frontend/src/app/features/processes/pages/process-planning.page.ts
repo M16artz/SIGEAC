@@ -26,9 +26,13 @@ import {AssignmentView} from '../../access/data-access/access.models';
       <h2>Autorizacion y planificacion del proceso</h2>
       <p>Organice equipos, responsabilidades, actividades y plazos del proceso.</p>
     </header>
-    <section class="sigeac-page-body">
+    <section class="sigeac-page-body" [attr.aria-busy]="loading()">
     <p><a routerLink="/processes">Volver a procesos</a></p>
+    @if (loading()) { <p role="status">Consultando la planificación del proceso…</p> }
     @if (error()) { <p role="alert">{{error()}}</p> }
+    @if (!loading() && !process() && !error()) {
+      <p role="status">No fue posible encontrar el proceso solicitado.</p>
+    }
     @if (process(); as current) {
       <p><strong>{{current.code}} - {{current.name}}</strong> ({{current.state | displayLabel}})</p>
       <p>Modelo fijado v{{current.modelVersionNumber}}. El proceso no puede iniciar sin autorizacion competente registrada.</p>
@@ -47,6 +51,9 @@ import {AssignmentView} from '../../access/data-access/access.models';
             </div>
           </form>
         }
+        @if (teams().length === 0) {
+          <p role="status">No hay equipos de trabajo registrados para este proceso.</p>
+        } @else {
         <ul>@for (team of teams(); track team.id) {
           <li>{{team.name}} - {{team.processRole | displayLabel}} ({{team.validFrom}} a {{team.validUntil}})
             <ul>@for (member of memberships()[team.id] ?? []; track member.id) {
@@ -54,6 +61,7 @@ import {AssignmentView} from '../../access/data-access/access.models';
             }</ul>
           </li>
         }</ul>
+        }
         @if (current.state === 'PREPARATION' || current.state === 'ACTIVE') {
           <form (ngSubmit)="addMember()" class="sigeac-form-layout">
             <div class="sigeac-form-grid">
@@ -78,6 +86,9 @@ import {AssignmentView} from '../../access/data-access/access.models';
 
       <section>
         <h3>Asignaciones de responsabilidad</h3>
+        @if (current.indicators.length === 0) {
+          <p role="status">El proceso no tiene indicadores configurados; no es posible crear asignaciones.</p>
+        }
         @if (current.state === 'ACTIVE') {
           <form (ngSubmit)="assign()" class="sigeac-form-layout">
             <div class="sigeac-form-grid">
@@ -97,13 +108,20 @@ import {AssignmentView} from '../../access/data-access/access.models';
             </div>
           </form>
         } @else {<p>Las asignaciones requieren un proceso activo.</p>}
+        @if (assignments().length === 0) {
+          <p role="status">No hay asignaciones de responsabilidad registradas.</p>
+        } @else {
         <ul>@for (a of assignments(); track a.id) {
           <li>{{a.function | displayLabel}} - {{indicatorName(a.indicatorId)}} - {{a.identityId ? names.user(a.identityId) : teamNameFor(a.teamId)}}</li>
         }</ul>
+        }
       </section>
 
       <section>
         <h3>Actividades y plazos</h3>
+        @if (current.indicators.length === 0) {
+          <p role="status">El proceso no tiene indicadores configurados; no es posible crear actividades.</p>
+        }
         @if (current.state === 'PREPARATION' || current.state === 'ACTIVE') {
           <form (ngSubmit)="saveActivity()" class="sigeac-form-layout">
             <div class="sigeac-form-grid">
@@ -128,6 +146,9 @@ import {AssignmentView} from '../../access/data-access/access.models';
             </div>
           </form>
         }
+        @if (activities().length === 0) {
+          <p role="status">No hay actividades y plazos registrados.</p>
+        } @else {
         <ul>@for (activity of activities(); track activity.id) {
           <li>{{activity.title}} - vence {{activity.dueAt}} - revision {{activity.revision}}
             @if (activity.dependencyIds.length) {<span> - depende de @for (dependency of activity.dependencyIds; track dependency; let last = $last) {<span>{{activityName(dependency)}}{{last ? '' : ', '}}</span>}</span>}
@@ -137,6 +158,7 @@ import {AssignmentView} from '../../access/data-access/access.models';
             }
           </li>
         }</ul>
+        }
       </section>
     }
     </section>
@@ -165,6 +187,7 @@ export class ProcessPlanningPage implements OnInit {
   readonly assignments = signal<readonly ProcessAssignment[]>([]);
   readonly activities = signal<readonly ProcessActivity[]>([]);
   readonly memberships = signal<Record<string, readonly TeamMembership[]>>({});
+  readonly loading = signal(true);
   readonly error = signal('');
   readonly busy = signal(false);
   teamName = ''; teamRole = ''; teamFrom = ''; teamUntil = '';
@@ -182,10 +205,12 @@ export class ProcessPlanningPage implements OnInit {
 
   ngOnInit(): void {
     const id = this.route.snapshot.paramMap.get('processId');
-    if (!id) { this.error.set('No se indico el proceso.'); return; }
+    if (!id) { this.loading.set(false); this.error.set('No se indico el proceso.'); return; }
     this.processId = id;
-    this.api.get(id).subscribe({next: process => this.loaded(process),
-      error: () => this.error.set('No fue posible consultar el proceso.')});
+    this.api.get(id).pipe(finalize(() => this.loading.set(false))).subscribe({
+      next: process => this.loaded(process),
+      error: () => this.error.set('No fue posible consultar el proceso.')
+    });
   }
 
   refresh(process: ProcessView): void {

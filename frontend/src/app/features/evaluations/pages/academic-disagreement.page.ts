@@ -2,7 +2,7 @@ import {DatePipe} from '@angular/common';
 import {Component, ChangeDetectionStrategy, OnInit, OnDestroy, inject, signal} from '@angular/core';
 import {NotificationService} from '../../../shared/notifications/notification.service';
 import {FormsModule} from '@angular/forms';
-import {Observable, Subscription, switchMap} from 'rxjs';
+import {Observable, Subscription, finalize, switchMap} from 'rxjs';
 import {AccessSessionService} from '../../access/data-access/access-session.service';
 import {ProcessApi, ProcessView} from '../../processes/data-access/process-api.service';
 import {ReconciliationApi, ReconciliationView} from '../data-access/reconciliation-api.service';
@@ -40,7 +40,9 @@ import {RouterLink} from '@angular/router';
         @for (i of indicators(); track i.id) {<option [value]="i.id">{{i.code}} · {{i.name}}</option>}
       </select></div>
       </div></div>
+      @if (processesLoading()) {<p role="status">Consultando procesos autorizados…</p>}
       @if (error()) {<p role="alert">{{error()}}</p>}
+      @if (message()) {<p role="status">{{message()}}</p>}
       @if (processId && indicatorId) {<button type="button" (click)="load()" [disabled]="busy()">Recargar conciliación</button>}
       @if (view(); as v) {
         <h3>Estado: {{statusText(v.status)}}</h3>
@@ -153,9 +155,9 @@ export class AcademicDisagreementPage implements OnInit, OnDestroy {
   private readonly api = inject(ReconciliationApi); private readonly processApi = inject(ProcessApi); readonly session = inject(AccessSessionService);
   private request?: Subscription; private listing?: Subscription;
   readonly processes = signal<readonly ProcessView[]>([]); readonly indicators = signal<ProcessView['indicators']>([]);
-  readonly view = signal<ReconciliationView | null>(null); readonly busy = signal(false); readonly error = signal(''); readonly message = signal('');
+  readonly view = signal<ReconciliationView | null>(null); readonly busy = signal(false); readonly processesLoading = signal(true); readonly error = signal(''); readonly message = signal('');
   processId = ''; indicatorId = ''; disagreementReason = ''; assignmentId = ''; procedure = ''; legalBasis = ''; documentReference = ''; selectedJudgement = ''; resolutionReason = ''; participants: string[] = [];
-  ngOnInit(): void {this.listing = this.processApi.list().subscribe({next: p => this.processes.set(p), error: e => this.fail(e)});}
+  ngOnInit(): void {this.listing = this.processApi.list().pipe(finalize(() => this.processesLoading.set(false))).subscribe({next: p => this.processes.set(p), error: e => this.fail(e)});}
   ngOnDestroy(): void {this.request?.unsubscribe(); this.listing?.unsubscribe();}
   selectProcess(id: string): void {this.reset(); this.processId = id; this.indicatorId = ''; this.indicators.set(this.processes().find(p => p.id === id)?.indicators ?? []);}
   selectIndicator(id: string): void {this.reset(); this.indicatorId = id; if (id) this.load();}

@@ -27,9 +27,11 @@ import {DisplayLabelPipe} from '../../../shared/labels/display-label.pipe';
       <h2>Cobertura y versión de evidencia</h2>
       <p>Revise archivos, procedencia y fuentes cubiertas antes de la remisión.</p>
     </header>
-    <section class="sigeac-page-body">
-      @if (version(); as current) {
-        <h2>Versión {{current.revisionNumber}} · {{current.title}}</h2>
+    <section class="sigeac-page-body" [attr.aria-busy]="loading() || working()">
+      @if (loading()) {
+        <p role="status">Cargando versión de evidencia…</p>
+      } @else if (version(); as current) {
+        <h3>Versión {{current.revisionNumber}} · {{current.title}}</h3>
         <p><strong>Estado:</strong> {{current.status | displayLabel}} · <strong>Vigencia:</strong> {{current.coveredFrom}} → {{current.coveredTo}}</p>
         <dl>
           <dt>Procedencia</dt><dd>{{current.provenance}}</dd>
@@ -68,10 +70,12 @@ import {DisplayLabelPipe} from '../../../shared/labels/display-label.pipe';
             <button type="button" data-stale-reload (click)="reload()">Recargar versión</button>
           </section>
         }
+        @if (message()) { <p role="status">{{message()}}</p> }
         @if (error()) { <p role="alert">{{error()}}</p> }
+      } @else if (error()) {
+        <p role="alert">{{error()}}</p>
       } @else {
-        <p role="status">Cargando versión de evidencia…</p>
-        @if (error()) { <p role="alert">{{error()}}</p> }
+        <p role="status">No se encontró la versión de evidencia solicitada.</p>
       }
     </section>
     </div>
@@ -90,6 +94,7 @@ export class EvidenceVersionPage implements OnInit {
   readonly stale = signal(false);
   readonly message = signal<string | null>(null);
   readonly error = signal<string | null>(null);
+  readonly loading = signal(true);
   readonly working = signal(false);
 
   ngOnInit(): void {
@@ -99,16 +104,19 @@ export class EvidenceVersionPage implements OnInit {
   reload(): void {
     const versionId = this.route.snapshot.paramMap.get('versionId');
     if (!versionId) {
+      this.loading.set(false);
       this.error.set('Versión no especificada.');
       return;
     }
     this.stale.set(false);
     this.error.set(null);
+    this.loading.set(true);
     this.working.set(true);
     this.api.getVersion(versionId).subscribe({
       next: resource => {
         this.version.set(resource.body);
         this.etag.set(resource.etag);
+        this.loading.set(false);
         this.api.requiredSources(versionId).subscribe({
           next: sources => this.sources.set(sources),
           error: () => this.error.set('No fue posible consultar las fuentes requeridas.')
@@ -124,6 +132,7 @@ export class EvidenceVersionPage implements OnInit {
         this.working.set(false);
       },
       error: () => {
+        this.loading.set(false);
         this.error.set('No fue posible cargar la versión.');
         this.working.set(false);
       }

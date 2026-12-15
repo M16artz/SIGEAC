@@ -27,6 +27,7 @@ describe('ModelHistoryPage', () => {
     TestBed.configureTestingModule({imports: [ModelHistoryPage], providers: [{provide: ModelApi, useValue: api}]});
     const fixture = TestBed.createComponent(ModelHistoryPage);
     fixture.componentInstance.versions.set([{id: 'old'} as ModelVersion]);
+    fixture.componentInstance.modelId = 'model';
     fixture.componentInstance.load(); fixture.detectChanges();
     expect(fixture.componentInstance.versions()).toEqual([]);
     expect(fixture.nativeElement.querySelector('[role="alert"]').textContent).toContain('historial autorizado');

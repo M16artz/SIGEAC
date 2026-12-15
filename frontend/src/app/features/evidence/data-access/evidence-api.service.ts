@@ -35,6 +35,10 @@ export class EvidenceApi {
     return this.api.getResource(`evidence-versions/${id}`);
   }
 
+  createSuccessor(id: string): Observable<EvidenceVersionView> {
+    return this.api.post<EvidenceVersionView>(`evidence-versions/${id}/successor`, {});
+  }
+
   create(command: EvidenceDraftCommand): Observable<EvidenceVersionResource> {
     return this.api.postResource('evidences', command);
   }

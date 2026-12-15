@@ -5,8 +5,8 @@ import {ProcessPlanningPage} from './pages/process-planning.page';
 import {ProcessActivitiesPage} from './pages/process-activities.page';
 
 export const PROCESS_ROUTES: Routes = [
-  {path: '', pathMatch: 'full', component: ProcessCreatePage},
-  {path: ':processId/planning', component: ProcessPlanningPage},
-  {path: ':processId/activities', component: ProcessActivitiesPage},
-  {path: ':processId', component: ProcessDetailPage}
+  {path: '', pathMatch: 'full', component: ProcessCreatePage, title: 'Procesos de autoevaluación'},
+  {path: ':processId/planning', component: ProcessPlanningPage, title: 'Planificación del proceso'},
+  {path: ':processId/activities', component: ProcessActivitiesPage, title: 'Actividades del proceso'},
+  {path: ':processId', component: ProcessDetailPage, title: 'Detalle del proceso'}
 ];

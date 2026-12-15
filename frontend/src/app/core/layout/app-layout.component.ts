@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, ElementRef, HostListener, ViewChild, computed, inject, signal } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, HostListener, OnDestroy, ViewChild, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
@@ -17,17 +18,23 @@ import {environment} from '../../../environments/environment';
   styleUrl: './app-layout.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush
 })
-export class AppLayoutComponent {
+export class AppLayoutComponent implements OnDestroy {
   readonly demonstration = environment.demonstration;
   private readonly router = inject(Router);
+  private readonly document = inject(DOCUMENT);
+  private readonly changeDetector = inject(ChangeDetectorRef);
   readonly session = inject(AccessSessionService);
+
+  private readonly initialUrl = this.document.location?.pathname
+    ? `${this.document.location.pathname}${this.document.location.search}`
+    : this.router.url;
 
   private readonly currentUrl = toSignal(
     this.router.events.pipe(
       filter((event): event is NavigationEnd => event instanceof NavigationEnd),
       map((event) => event.urlAfterRedirects)
     ),
-    {initialValue: this.router.url}
+    {initialValue: this.initialUrl}
   );
 
   readonly isLogin = computed(() => this.currentUrl().startsWith('/access/login'));
@@ -72,8 +79,13 @@ export class AppLayoutComponent {
 
   readonly mobileOpen = signal(false);
   readonly profileOpen = signal(false);
+  private lastFocused: HTMLElement | null = null;
+  private previousOverflow = '';
 
   @ViewChild('profileTrigger') private profileTrigger?: ElementRef<HTMLButtonElement>;
+  @ViewChild('menuTrigger') private menuTrigger?: ElementRef<HTMLButtonElement>;
+  @ViewChild('mobileNav') private mobileNav?: ElementRef<HTMLElement>;
+  @ViewChild('mobileClose') private mobileClose?: ElementRef<HTMLButtonElement>;
 
   @HostListener('document:click', ['$event'])
   onDocumentClick(event: MouseEvent): void {
@@ -82,12 +94,100 @@ export class AppLayoutComponent {
     }
   }
 
-  @HostListener('document:keydown.escape')
-  closeProfile(): void {
+  @HostListener('document:keydown', ['$event'])
+  onDocumentKeydown(event: KeyboardEvent): void {
+    if (event.key === 'Escape') {
+      if (this.mobileOpen()) {
+        event.preventDefault();
+        this.closeMobile();
+        return;
+      }
+      this.closeProfile();
+      return;
+    }
+    if (event.key === 'Tab' && this.mobileOpen()) {
+      this.trapMobileFocus(event);
+    }
+  }
+
+  @HostListener('window:resize')
+  onWindowResize(): void {
+    if (this.mobileOpen() && this.document.defaultView?.innerWidth && this.document.defaultView.innerWidth >= 1024) {
+      this.closeMobile(false);
+    }
+  }
+
+  ngOnDestroy(): void {
+    this.unlockScroll();
+  }
+
+  openMobile(): void {
+    if (this.mobileOpen()) {
+      return;
+    }
+    this.lastFocused = this.document.activeElement instanceof HTMLElement ? this.document.activeElement : null;
+    this.mobileOpen.set(true);
+    this.lockScroll();
+    this.changeDetector.detectChanges();
+    this.mobileClose?.nativeElement.focus();
+  }
+
+  closeMobile(restoreFocus = true): void {
+    if (!this.mobileOpen()) {
+      return;
+    }
+    this.mobileOpen.set(false);
+    this.unlockScroll();
+    this.changeDetector.detectChanges();
+    if (restoreFocus) {
+      const target = this.lastFocused?.isConnected ? this.lastFocused : this.menuTrigger?.nativeElement;
+      target?.focus();
+    }
+    this.lastFocused = null;
+  }
+
+  private closeProfile(): void {
     if (this.profileOpen()) {
       this.profileOpen.set(false);
       this.profileTrigger?.nativeElement.focus();
     }
+  }
+
+  private trapMobileFocus(event: KeyboardEvent): void {
+    const container = this.mobileNav?.nativeElement;
+    if (!container) {
+      return;
+    }
+    const focusable = Array.from(container.querySelectorAll<HTMLElement>(
+      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+    )).filter((element) => !element.closest('[hidden]') && element.getAttribute('aria-hidden') !== 'true');
+    if (focusable.length === 0) {
+      return;
+    }
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    const active = this.document.activeElement;
+    if (!(active instanceof HTMLElement) || !container.contains(active)) {
+      event.preventDefault();
+      first.focus();
+      return;
+    }
+    if (event.shiftKey && active === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && active === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+
+  private lockScroll(): void {
+    this.previousOverflow = this.document.documentElement.style.overflow;
+    this.document.documentElement.style.overflow = 'hidden';
+  }
+
+  private unlockScroll(): void {
+    this.document.documentElement.style.overflow = this.previousOverflow;
   }
 
   onProfileFocusOut(event: FocusEvent): void {
@@ -97,7 +197,7 @@ export class AppLayoutComponent {
   }
 
   openModule(module: NavModule): void {
-    this.mobileOpen.set(false);
+    this.closeMobile(false);
     this.profileOpen.set(false);
     const target = module.items[0]?.path;
     if (target) {

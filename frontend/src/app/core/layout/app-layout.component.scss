@@ -193,7 +193,7 @@
   .app-sidebar {
     visibility: hidden;
     transform: translateX(-100%);
-    transition: transform .25s ease, visibility .25s;
+    transition: transform .25s ease;
   }
   .app-sidebar--open {
     visibility: visible;

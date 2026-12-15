@@ -8,7 +8,9 @@ import {
   DestroyRef,
   signal
 } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { map } from 'rxjs';
 import { AccessSessionService } from '../data-access/access-session.service';
 import { AssignmentView } from '../data-access/access.models';
 import { DisplayLabelPipe } from '../../../shared/labels/display-label.pipe';
@@ -71,6 +73,14 @@ export class AccessHomePageComponent {
   readonly configuredCareers = signal<DashboardCount>({value: null, state: 'unavailable'});
 
   readonly identity = this.session.identity;
+  readonly accessDenied = toSignal(
+    inject(ActivatedRoute).queryParamMap.pipe(
+      map((params) => params.get('denied')
+        ? 'No tiene un rol vigente que autorice el acceso a ese módulo. Consulte con el administrador funcional.'
+        : '')
+    ),
+    {initialValue: ''}
+  );
   readonly assignments = computed<readonly AssignmentView[]>(
     () => this.identity()?.assignments ?? []
   );

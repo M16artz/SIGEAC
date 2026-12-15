@@ -18,6 +18,9 @@
           <circle class="academic-accent" cx="137" cy="60" r="4"/>
         </svg>
       </header>
+      @if (accessDenied()) {
+        <p class="access-page-intro" role="alert">{{ accessDenied() }}</p>
+      }
       <dl class="access-session-summary" aria-label="Resumen de la sesión actual">
         <div class="access-session-stat">
           <dt class="access-stat-label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M22 21v-2a4 4 0 0 0-3-3.9"/><circle cx="9" cy="7" r="4"/><path d="M16 3a4 4 0 0 1 0 8"/></svg>Usuarios registrados</dt>

@@ -80,6 +80,39 @@ describe('AppLayoutComponent profile', () => {
     });
   }
 
+  it('opens the mobile navigation, traps focus, closes with Escape and restores focus', async () => {
+    const {fixture} = await setup();
+    const root = fixture.nativeElement as HTMLElement;
+    const trigger = root.querySelector('[aria-controls="app-sidebar"]') as HTMLButtonElement;
+    trigger.focus();
+    trigger.click(); fixture.detectChanges();
+
+    const main = root.querySelector('#main-content') as HTMLElement;
+    const sidebar = root.querySelector('#app-sidebar') as HTMLElement;
+    const close = root.querySelector('#app-sidebar [aria-label="Cerrar navegación"]') as HTMLButtonElement;
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    expect(main.hasAttribute('inert')).toBe(true);
+    expect(document.documentElement.style.overflow).toBe('hidden');
+    expect(document.activeElement).toBe(close);
+
+    const focusable = Array.from(sidebar.querySelectorAll<HTMLElement>('a[href], button:not([disabled])'));
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    last.focus();
+    document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Tab', bubbles: true, cancelable: true}));
+    expect(document.activeElement).toBe(first);
+    first.focus();
+    document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Tab', shiftKey: true, bubbles: true, cancelable: true}));
+    expect(document.activeElement).toBe(last);
+
+    document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
+    fixture.detectChanges();
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(main.hasAttribute('inert')).toBe(false);
+    expect(document.documentElement.style.overflow).toBe('');
+    expect(document.activeElement).toBe(trigger);
+  });
+
   it('does not render the profile on the login page', async () => {
     const {fixture, router} = await setup();
     await router.navigateByUrl('/access/login'); fixture.detectChanges();

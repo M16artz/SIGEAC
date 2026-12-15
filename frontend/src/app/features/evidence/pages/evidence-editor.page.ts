@@ -2,6 +2,7 @@ import {ChangeDetectionStrategy, Component, ElementRef, OnInit, ViewChild, injec
 import {NotificationService} from '../../../shared/notifications/notification.service';
 import {FormBuilder, ReactiveFormsModule, Validators} from '@angular/forms';
 import {ActivatedRoute} from '@angular/router';
+import {finalize} from 'rxjs';
 import {ApiProblemError} from '../../../core/http/api-client';
 import {ProcessApi} from '../../processes/data-access/process-api.service';
 import {EvidenceApi} from '../data-access/evidence-api.service';
@@ -21,11 +22,12 @@ import {EvidenceSourcesComponent, ReferenceDraft} from '../ui/evidence-sources.c
       <h2>{{versionId ? 'Editar borrador de evidencia' : 'Nueva evidencia'}}</h2>
       <p>Complete los datos del borrador y gestione sus fuentes documentales.</p>
     </header>
-    <section class="sigeac-page-body">
+    <section class="sigeac-page-body" [attr.aria-busy]="loading() || working()">
+      @if (loading()) { <p role="status">Cargando borrador de evidencia…</p> }
       <form [formGroup]="form" (ngSubmit)="save()" novalidate class="sigeac-form-layout">
         <sec-evidence-metadata-form [form]="form" [indicators]="indicators()"
           (processSelected)="selectProcess($event)" (indicatorToggled)="toggleIndicator($event.id, $event.selected)" />
-        <div class="sigeac-form-actions"><button type="submit">Guardar borrador</button></div>
+        <div class="sigeac-form-actions"><button type="submit" [disabled]="loading() || working()">Guardar borrador</button></div>
       </form>
       @if (versionId) {
         <sec-evidence-sources [files]="files()" [references]="references()"
@@ -34,6 +36,7 @@ import {EvidenceSourcesComponent, ReferenceDraft} from '../ui/evidence-sources.c
           (saveReference)="saveReference($event)" (removeReference)="removeReference($event)" />
       }
       @if (error()) { <p role="alert">{{error()}}</p> }
+      @if (message()) { <p role="status">{{message()}}</p> }
       @if (stale()) {
         <section role="alert">
           <p>El borrador cambió. Revise la versión actual antes de volver a guardar.</p>
@@ -62,6 +65,7 @@ export class EvidenceEditorPage implements OnInit {
   readonly references = signal<readonly ExternalReferenceView[]>([]);
   readonly uploadProgress = signal<number | null>(null);
   readonly sourcesError = signal<string | null>(null);
+  readonly loading = signal(false);
   readonly working = signal(false);
   readonly form = this.fb.nonNullable.group({
     processId: ['', Validators.required],
@@ -131,7 +135,8 @@ export class EvidenceEditorPage implements OnInit {
   }
 
   private loadVersion(versionId: string): void {
-    this.api.getVersion(versionId).subscribe({
+    this.loading.set(true);
+    this.api.getVersion(versionId).pipe(finalize(() => this.loading.set(false))).subscribe({
       next: resource => {
         const version = resource.body;
         this.form.patchValue({

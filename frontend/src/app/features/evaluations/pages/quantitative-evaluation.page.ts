@@ -3,7 +3,7 @@ import {NotificationService} from '../../../shared/notifications/notification.se
 import {FormsModule} from '@angular/forms';
 import {DatePipe} from '@angular/common';
 import {RouterLink} from '@angular/router';
-import {Observable, Subscription, switchMap} from 'rxjs';
+import {Observable, Subscription, finalize, switchMap} from 'rxjs';
 import {ProcessApi, ProcessView} from '../../processes/data-access/process-api.service';
 import {CaptureVariables, QuantitativeApi, QuantitativeView} from '../data-access/quantitative-api.service';
 import {DisplayLabelPipe} from '../../../shared/labels/display-label.pipe';
@@ -36,7 +36,9 @@ import {userErrorMessage} from '../../../shared/labels/user-error-message';
         @for (i of indicators(); track i.id) {<option [value]="i.id">{{i.code}} · {{i.name}}</option>}
       </select></div>
       </div></div>
+      @if (processesLoading()) {<p role="status">Consultando procesos autorizados…</p>}
       @if (error()) {<p role="alert">{{error()}}</p>}
+      @if (message()) {<p role="status">{{message()}}</p>}
       @if (processId && indicatorId) {<button type="button" (click)="load()" [disabled]="busy()">Recargar variables</button>}
       @if (view(); as v) {
         <p>Método: {{v.rule.methodDefinition}}</p>
@@ -121,10 +123,10 @@ export class QuantitativeEvaluationPage implements OnInit, OnDestroy {
   private request?: Subscription; private listing?: Subscription;
   readonly processes = signal<readonly ProcessView[]>([]); readonly indicators = signal<ProcessView['indicators']>([]);
   readonly view = signal<QuantitativeView | null>(null); readonly versions = signal<readonly {id: string; title: string}[]>([]);
-  readonly busy = signal(false); readonly error = signal(''); readonly message = signal('');
+  readonly busy = signal(false); readonly processesLoading = signal(true); readonly error = signal(''); readonly message = signal('');
   processId = ''; indicatorId = ''; periodStart = ''; periodEnd = ''; reason = ''; justification = ''; limitations = '';
   values: Record<string, string> = {}; selected: Record<string, string[]> = {};
-  ngOnInit(): void {this.listing = this.processApi.list().subscribe({next: p => this.processes.set(p), error: e => this.fail(e)});}
+  ngOnInit(): void {this.listing = this.processApi.list().pipe(finalize(() => this.processesLoading.set(false))).subscribe({next: p => this.processes.set(p), error: e => this.fail(e)});}
   ngOnDestroy(): void {this.listing?.unsubscribe(); this.request?.unsubscribe();}
   selectProcess(id: string): void {this.reset(); this.processId = id; this.indicatorId = ''; this.indicators.set(this.processes().find(p => p.id === id)?.indicators ?? []);}
   selectIndicator(id: string): void {this.reset(); this.indicatorId = id; if (id) this.load();}

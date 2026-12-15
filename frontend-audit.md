@@ -1,0 +1,535 @@
+# Auditoría del frontend — SIGEAC (SEC-UNL)
+
+**Documento reconstruido.** `frontend-audit.md` no existía en el árbol de trabajo
+ni en `git log --all` al iniciar esta revisión. Se reconstruye desde el código y
+la evidencia ejecutada, sin reutilizar informes externos como si fueran
+resultados actuales.
+
+| Dato | Valor |
+|---|---|
+| Repositorio | SIGEAC / SEC-UNL |
+| Rama | `Flores_Emilio` |
+| HEAD base | `51a813890328fd817c11729e8fd83f88b156d3e2` |
+| `main` integrado | `5f993a49` |
+| Árbol auditado | HEAD base + cambios de auditoría sin commit |
+| Fecha local | 2026-12-14 (registros UTC del 2026-12-15) |
+| Alcance | 30 rutas: 29 pantallas autenticadas + login |
+| Documento de diseño | [`design.md`](design.md) |
+
+> **Límite de conformidad.** Este informe no declara conformidad WCAG 2.2 A/AA
+> global. Documenta lo verificado en laboratorio, lo corregido y lo que sigue
+> pendiente. No hubo datos de campo, lectores de pantalla reales ni prueba en
+> Firefox.
+
+---
+
+## 1. Resumen ejecutivo
+
+| Comprobación | Resultado | Denominador |
+|---|---|---:|
+| Rutas inventariadas y recorridas | 30/30 | 30 |
+| Pantallas autenticadas con backend vivo y sin errores HTTP 4xx/5xx | 29/29 | 29 |
+| Suite Playwright de accesibilidad | **31/31 PASS** (54.1 s) | 31 |
+| Pruebas unitarias Angular | **204/204 PASS** en 45 archivos | 204 |
+| Build de producción | PASS (396.52 kB brutos / 103.58 kB transferencia) | 1 |
+| Lint | PASS | 1 |
+| Títulos de documento distintos de “SEC-UNL” | **30/30** | 30 |
+| Responsive/reflow y espaciado de texto (320×640 y 390×844) | **60/60 sin incidencias** | 60 |
+| Controles sin nombre accesible / imágenes sin `alt` | 0 / 0 | 60 comprobaciones |
+| Objetivos táctiles < 24×24 px | 0 | 60 comprobaciones |
+| Pares de tokens conformes a su umbral (texto 4.5:1 / no textual 3:1) | 18/18 | 18 |
+| Rutas con CLS ≤ 0.1 en laboratorio | 28/30 | 30 |
+| Criterios WCAG A/AA evaluados | 55 (30 cumple, 9 parcial, 2 no verificado, 14 N/A) | 55 |
+
+**Conclusión corta:** las incidencias P1 detectadas en navegación móvil, roles,
+títulos, estados de API y tablas quedaron corregidas y cubiertas por pruebas.
+Quedan dos rutas con CLS levemente superior a 0.1, la verificación con lector de
+pantalla/Firefox y las suites que requieren PostgreSQL. Por ello **no se declara
+conformidad global**.
+
+---
+
+## 2. Método, entorno y límites
+
+### 2.1 Fases ejecutadas
+
+1. **Inspección estática** de rutas, plantillas, estilos, guards y servicios.
+2. **Pruebas unitarias** de Angular (`vitest`).
+3. **E2E Playwright** contra backend real con datos sintéticos, sin mocks HTTP:
+   teclado, landmarks, nombres accesibles, tablas, foco, footer y móvil.
+4. **Contraste** calculado con la fórmula de luminancia relativa WCAG.
+5. **Responsive/reflow** en 320×640 y 390×844, incluido el espaciado de texto
+   WCAG 1.4.12 inyectado.
+6. **Métricas de laboratorio** sobre el build de producción servido
+   estáticamente: navegación, FCP, LCP, CLS y transferencia.
+7. **Revalidación de hallazgos previos** y descarte de falsos positivos.
+
+### 2.2 Entorno
+
+| Elemento | Valor |
+|---|---|
+| Sistema operativo | Windows 11 Home 10.0.26300 |
+| Node / npm | v24.18.0 / 11.18.0 |
+| Angular | 22.2.3 |
+| Playwright | 1.64.1 |
+| Navegador E2E | Microsoft Edge 159.0.4402.55 (`msedge`) |
+| Navegador de complete-workflows | Chromium 156.0.8078.4 (no ejecutado) |
+| Viewports | 1280×720; 390×844; 320×640 |
+| Backend | Spring Boot 4.1.1, Java 21.0.5 (runtime del proceso), puerto 18086 |
+| Perfiles backend | `sqlite-test,d6-mvp-test,d9-archive-test` |
+| SQLite | `%TEMP%\sigeac-accessibility-e2e3.sqlite` |
+| Frontend dev | `http://127.0.0.1:14206` con `proxy.d6.conf.json` |
+| Build estático | `http://127.0.0.1:14207`, `dist/sec-unl-web/browser` |
+| CORS | `http://127.0.0.1:14206` |
+| Datos | sintéticos; no hay datos personales ni de campo |
+
+Credenciales sintéticas usadas: `admin` / `Synthetic-Admin-2026`;
+`coordinador`, `responsable`, `revisor`, `evaluador` / `Synthetic-User-2026`.
+Cada usuario tiene **solo su rol principal**; no se usó `admin` para rutas de
+evidencia porque la API lo deniega.
+
+### 2.3 Límites
+
+- **Sin datos de campo:** no se midieron usuarios, dispositivos, lectores de
+  pantalla ni condiciones de red reales. Las cifras son de laboratorio.
+- **Sin lector de pantalla real:** NVDA, JAWS y VoiceOver no se ejecutaron.
+- **Sin Firefox:** la suite corre en Edge; la paridad entre motores no está
+  demostrada.
+- **Sin PostgreSQL:** `test:complete-workflows` y k6 no se pudieron ejecutar.
+  No se fabricaron resultados.
+- **Sin prueba de zoom de solo texto:** se probó reflow a 320 px y espaciado de
+  texto, no el zoom de texto al 200% del navegador.
+- **Una pasada por ruta:** las métricas de rendimiento son una muestra de
+  laboratorio, no una distribución estadística.
+- **Auditoría de contraste acotada a tokens:** se midieron los pares usados por
+  los estilos compartidos; no se recorrió cada píxel de cada pantalla.
+
+---
+
+## 3. Inventario de rutas y roles
+
+La tabla completa de roles y títulos está en [`design.md`](design.md), sección 7.
+Esta tabla resume la ejecución E2E y las páginas con correcciones específicas.
+
+| # | Ruta | Usuario E2E | E2E | Título | Nota |
+|---:|---|---|---|---|---|
+| 1 | `/access/login` | — (inválido) | PASS | Iniciar sesión | Validación y foco de contraseña |
+| 2 | `/access` | `admin` | PASS | Acceso y ámbitos | Alerta `?denied=` y estadísticas |
+| 3 | `/access/users` | `admin` | PASS | Usuarios y asignaciones | Carga/error/vacío |
+| 4 | `/access/conflicts` | `admin` | PASS | Conflictos y excepciones | — |
+| 5 | `/access/audit` | `admin` | PASS | Auditoría de acceso | — |
+| 6 | `/careers` | `admin` | PASS | Catálogo de carreras | — |
+| 7 | `/models` | `admin` | PASS | Modelo de evaluación | — |
+| 8 | `/models/history` | `admin` | PASS | Historial de versiones | Carga/error/vacío |
+| 9 | `/models/compare` | `admin` | PASS | Comparar versiones | Carga/error |
+| 10 | `/models/audit` | `admin` | PASS | Auditoría de modelos | Carga/error/vacío |
+| 11 | `/processes` | `coordinador` | PASS | Procesos de autoevaluación | — |
+| 12 | `/processes/:processId` | `coordinador` | PASS | Detalle del proceso | Carga/error/no encontrado |
+| 13 | `/processes/:processId/planning` | `coordinador` | PASS | Planificación del proceso | Carga/error/vacío |
+| 14 | `/processes/:processId/activities` | `coordinador` | PASS | Actividades del proceso | `scope="col"` y vacío |
+| 15 | `/evidence` | `responsable` | PASS | Evidencias | Carga/error/vacío |
+| 16 | `/evidence/new` | `responsable` | PASS | Nueva evidencia | Carga/error |
+| 17 | `/evidence/versions/:id` | `responsable` | PASS | Cobertura y versión | Carga/error/no encontrado |
+| 18 | `/evidence/versions/:id/edit` | `responsable` | PASS | Editar borrador | Carga/error |
+| 19 | `/evidence/versions/:id/history` | `responsable` | PASS | Historial de versiones | API real + sucesor |
+| 20 | `/evidence/audit` | `admin` | PASS | Auditoría de evidencias | API real; admin/coordinador |
+| 21 | `/reviews` | `revisor` | PASS | Revisión documental | — |
+| 22 | `/reporting` | `coordinador` | PASS | Seguimiento documental | — |
+| 23 | `/reporting/history` | `coordinador` | PASS | Cortes documentales e historial | — |
+| 24 | `/reporting/closure` | `coordinador` | PASS | Cierre de fase documental | — |
+| 25 | `/reports` | `coordinador` | PASS | Hallazgos, consolidación y ciclo del informe | — |
+| 26 | `/improvement` | `coordinador` | PASS | Planes de mejora y seguimiento | — |
+| 27 | `/archive` | `coordinador` | PASS | Archivo y cierre integral | — |
+| 28 | `/evaluations` | `evaluador` | PASS | Valoración académica manual | Carga/error/vacío |
+| 29 | `/evaluations/quantitative` | `evaluador` | PASS | Variables y cálculo cuantitativo | Carga/error |
+| 30 | `/evaluations/reconciliation` | `evaluador` | PASS | Discrepancias y conciliación | Carga/error/vacío |
+
+**Restricción de rol:** las rutas con `roleGuard` redirigen a
+`/access?denied=<módulo>` cuando la identidad no tiene el rol. Se verificó con
+`admin` en `/evidence` (denegado) y con `responsable` (permitido). La API sigue
+siendo la autoridad; el guard es una mejora de experiencia, no un control de
+seguridad.
+
+---
+
+## 4. Hallazgos revalidados y corregidos
+
+| ID | Sev. | Hallazgo | Evidencia | Estado |
+|---|---|---|---|---|
+| F-01 | P1 | El panel móvil no movía el foco, no bloqueaba el fondo y el botón de cierre no era enfocable por una transición de `visibility`. | `app-layout.component.ts` 97–185; `app-layout.component.html` 20, 31–34, 117–126; `app-layout.component.scss` 192–200; E2E 147–176 | **Corregido** |
+| F-02 | P1 | Faltaba guard de rol en módulos; la navegación mostraba opciones que la API denegaba y la auditoría de evidencias era inaccesible para su rol natural. | `access.guard.ts` 22–36; `app.routes.ts` 8–17; `evidence.routes.ts` 13–24; `app-layout.navigation.ts` 47–160 | **Corregido** |
+| F-03 | P1 | Solo las rutas `/access/**` fijaban `title`; 25/30 rutas conservaban “SEC-UNL”. | `*.routes.ts` de careers, models, processes, evidence, reviews, evaluations, reporting, reports, improvement y archive | **Corregido** (30/30 títulos) |
+| F-04 | P1 | Faltaban estados de carga, error, vacío o no encontrado en páginas de modelos, procesos, evidencias, evaluaciones y acceso. | `model-history.page.ts` 21–38; `process-detail.page.ts` 25–36; `process-activities.page.ts` 21–42; `evidence-list.page.ts` 21–38; `evidence-version.page.ts` 30–76; `access-home.page.html` 22 | **Corregido** |
+| F-05 | P1 | Tablas sin `scope` y estados vacíos sin semántica de estado; la tabla de actividades no tenía encabezados asociados. | `process-activities.page.ts` 30–33; E2E 126 | **Corregido** |
+| F-06 | P1 | El login renderizaba el shell autenticado antes de resolver la ruta y producía un desplazamiento inicial. | `app-layout.component.ts` 28–37; `accessibility-lab-metrics.json` (`loginPage.cls`) | **Corregido** (CLS 0.0006) |
+| F-07 | P2 | Mensajes de progreso/error sin `role="status"`/`role="alert"` ni `aria-busy` en varias vistas. | Ejemplos: `model-history.page.ts` 31–37; `evidence-history.page.ts` 25–29; `indicator-evaluation.page.ts` 49–50 | **Corregido** |
+| F-08 | P2 | El pie global y su texto institucional no estaban presentes de forma consistente. | `app-layout.component.html` 102–104; E2E 132 | **Corregido** |
+
+### 4.1 Detalle de las correcciones principales
+
+- **Navegación móvil:** al abrir, el foco pasa al botón “Cerrar navegación”;
+  `Tab`/`Shift+Tab` quedan atrapados dentro del panel; `Escape` cierra y
+  devuelve el foco al disparador; `main` recibe `inert` mientras el panel está
+  abierto. En navegación normal se usa `closeMobile(false)` para no robar el
+  foco a la pantalla destino.
+- **Roles:** `roleGuard` deriva de `NAV_MODULES` o de `data.roles`; las rutas de
+  evidencia separan al responsable (bandeja, nueva, versiones, edición,
+  historial) de los auditores (`FUNCTIONAL_ADMIN`, `COORDINATOR`). La pantalla
+  de acceso muestra una alerta `role="alert"` cuando recibe `?denied=`.
+- **Títulos:** cada ruta declara un `title` en español; se comprobó en navegador
+  que los 30 son distintos de “SEC-UNL”.
+- **Estados:** las colecciones muestran “Consultando…”, “No hay…” y errores de
+  API con lenguaje de reintento; los detalles distinguen “no encontrado” de
+  error de red. Los botones se deshabilitan durante la operación y usan
+  `aria-busy` en la región.
+- **Evidencias:** la bandeja usa la API real; el historial recorre la cadena de
+  versiones y permite crear la sucesora; la auditoría consulta
+  `searchAudit` en lugar de datos de ejemplo.
+
+---
+
+## 5. Hallazgos descartados y falsos positivos
+
+| ID | Hallazgo previo | Por qué se descartó | Evidencia |
+|---|---|---|---|
+| D-01 | “Todo `text-slate-500` sobre el fondo falla contraste”. | La regla global `#main-content p` impone `#475569` (7.58:1 sobre blanco, 6.33:1 sobre `#eaeaf1`). `#64748b` se usa como borde de control (3.97:1, umbral no textual 3:1). | `styles.scss` 93–96; `tailwind.css` 8–20; cálculo WCAG |
+| D-02 | “`/reviews` tarda 30 s y la suite falla por la UI”. | La espera era del pool SQLite de una sola conexión: una petición de auditoría no autorizada retenía la conexión. Se corrigió el rol de la ruta y se reinició el backend; `/reviews` pasó en 1.7 s y la suite completa en 54.1 s. | Log del backend; `evidence.routes.ts` 23–24; ejecución final 31/31 |
+| D-03 | “El botón de cierre móvil no puede recibir foco”. | La transición de `visibility` impedía enfocarlo en el mismo frame de apertura. Se eliminó esa transición y se conservó solo `transform`. | `app-layout.component.scss` 192–200; E2E móvil PASS |
+| D-04 | “La auditoría de evidencias debe ser accesible para `RESPONSIBLE`”. | La API devuelve 403 para ese rol; el acceso correcto es `FUNCTIONAL_ADMIN`/`COORDINATOR`. La UI se alineó con la API. | Prueba HTTP 403; `evidence.routes.ts` 23–24 |
+| D-05 | “26/31 pruebas E2E indican defectos de la aplicación”. | Los fallos provenían de usar `admin` en rutas de evidencia (redirección por rol) y del foco móvil ya corregido. Con el usuario correcto y el CSS ajustado: 31/31. | Ejecución final; `tests/e2e/accessibility-complete-workflows.spec.ts` 49–78 |
+
+---
+
+## 6. Cobertura de estados y semántica
+
+- **Carga:** `loading()` + `finalize()` en páginas de modelos, procesos,
+  evidencias, evaluaciones y acceso; texto visible con `role="status"`.
+- **Error:** `error()` con `role="alert"`; se distingue error de API/red de
+  “no encontrado” cuando la página lo permite.
+- **Vacío:** mensajes explícitos en colecciones y listas; no se deja una tabla
+  vacía sin explicación.
+- **Restricción de rol:** redirección a `/access?denied=...` y alerta visible.
+- **Operaciones:** botones deshabilitados durante el envío, `aria-busy` en la
+  región y confirmación textual del resultado.
+- **Tablas:** `caption`, `scope="col"`, región con scroll y `aria-label` cuando
+  el contenido desborda.
+- **Formularios:** `label`/`for`, ayudas con `aria-describedby`, errores
+  asociados y `autocomplete` en el login.
+
+No se encontraron controles visibles sin nombre accesible ni imágenes sin `alt`
+en las 60 comprobaciones de las 30 rutas; las tablas de las 29 pantallas
+autenticadas pasaron la verificación de `scope` en E2E.
+
+---
+
+## 7. Evaluación WCAG 2.2 A/AA
+
+**Leyenda:** `C` cumple en el alcance auditado; `P` cumple parcialmente o con
+verificación incompleta; `NV` no verificado; `N/A` no aplicable con justificación.
+No se incluye 4.1.1 *Parsing* porque está obsoleto y fue retirado en WCAG 2.2.
+Los criterios AAA quedan fuera del alcance.
+
+### 7.1 Nivel A
+
+| Criterio | Resultado | Justificación / evidencia |
+|---|---|---|
+| 1.1.1 Non-text Content | C | Logo con `alt`; SVG decorativos con `aria-hidden`; 0 imágenes sin `alt` en 60 comprobaciones. |
+| 1.2.1 Audio-only and Video-only (Prerecorded) | N/A | No hay audio ni video pregrabado. |
+| 1.2.2 Captions (Prerecorded) | N/A | No hay video pregrabado. |
+| 1.2.3 Audio Description or Media Alternative (Prerecorded) | N/A | No hay video pregrabado. |
+| 1.3.1 Info and Relationships | C | Un `main`, `nav` con nombres, `caption`/`scope`, `label`/`for`; 0 controles sin nombre. |
+| 1.3.2 Meaningful Sequence | C | El orden del DOM sigue el orden visual en el shell y las páginas revisadas. |
+| 1.3.3 Sensory Characteristics | C | Las instrucciones usan texto y etiquetas; no dependen solo de forma, tamaño o posición. |
+| 1.4.1 Use of Color | C | Estados y errores se acompañan de texto; el color no es el único indicador. |
+| 1.4.2 Audio Control | N/A | No hay audio que se reproduzca automáticamente. |
+| 2.1.1 Keyboard | C | Login y 29 pantallas recorridas con Tab/Enter; controles operables. |
+| 2.1.2 No Keyboard Trap | C | El panel móvil atrapa el foco de forma intencional y libera con `Escape`; no hay otras trampas. |
+| 2.1.4 Character Key Shortcuts | N/A | No hay atajos de una sola tecla. |
+| 2.2.1 Timing Adjustable | P | El backend aplica un timeout de inactividad de 30 min (`application.yml` 51; `SessionService.java` 177). No se encontró aviso previo ni acción para extender la sesión; falta revisar si aplica la excepción de seguridad. |
+| 2.2.2 Pause, Stop, Hide | N/A | No hay contenido en movimiento, parpadeo o actualización automática. |
+| 2.3.1 Three Flashes or Below Threshold | N/A | No hay destellos. |
+| 2.4.1 Bypass Blocks | C | Enlace “Saltar al contenido principal” como primer tabulable. |
+| 2.4.2 Page Titled | C | 30/30 títulos verificados en navegador. |
+| 2.4.3 Focus Order | P | Login y panel móvil verificados; no se recorrió la secuencia completa de cada una de las 30 pantallas. |
+| 2.4.4 Link Purpose (In Context) | C | Enlaces con texto o contexto de celda; iconos con `aria-label`; nombres accesibles probados. |
+| 2.5.1 Pointer Gestures | N/A | No hay gestos multipunto ni trazados. |
+| 2.5.2 Pointer Cancellation | C | Controles nativos; la activación ocurre en el evento de clic, no en la pulsación inicial. |
+| 2.5.3 Label in Name | C | Los `aria-label` de botones icónicos coinciden con la acción visible. |
+| 2.5.4 Motion Actuation | N/A | No se usa movimiento del dispositivo. |
+| 3.1.1 Language of Page | C | `<html lang="es">` en `index.html`. |
+| 3.2.1 On Focus | C | Ningún control cambia de contexto solo al recibir foco. |
+| 3.2.2 On Input | C | Los selects actualizan datos en la misma página; no hay envío o navegación automática. |
+| 3.2.6 Consistent Help | N/A | No hay mecanismo de ayuda (contacto, chat, FAQ) en la interfaz. |
+| 3.3.1 Error Identification | P | Errores de API con `role="alert"`; no se provocaron todos los errores de campo posibles. |
+| 3.3.2 Labels or Instructions | C | Campos etiquetados; 0 controles sin nombre en 60 comprobaciones. |
+| 3.3.7 Redundant Entry | P | Los formularios de edición precargan datos; no se auditaron todos los flujos multipaso. |
+| 4.1.2 Name, Role, Value | C | Controles nativos y atributos `aria-expanded`/`aria-pressed`; nombres accesibles verificados. |
+
+### 7.2 Nivel AA
+
+| Criterio | Resultado | Justificación / evidencia |
+|---|---|---|
+| 1.2.4 Captions (Live) | N/A | No hay audio/video en vivo. |
+| 1.2.5 Audio Description (Prerecorded) | N/A | No hay video pregrabado. |
+| 1.3.4 Orientation | C | No hay bloqueo de orientación; el layout responde a ancho. |
+| 1.3.5 Identify Input Purpose | P | Login con `autocomplete="username"` y `current-password`; los formularios administrativos de identidad no se auditaron campo por campo. |
+| 1.4.3 Contrast (Minimum) | C | 16/16 pares de texto ≥ 4.5:1 (mínimo 4.92:1); 2/2 pares no textuales ≥ 3:1. |
+| 1.4.4 Resize Text | P | Tipografía en `rem` y reflow a 320 px; no se ejecutó zoom de solo texto al 200%. |
+| 1.4.5 Images of Text | C | No hay imágenes de texto; el logo es una imagen con alternativa textual. |
+| 1.4.10 Reflow | C | 60/60 comprobaciones sin scroll horizontal a 320×640 y 390×844. |
+| 1.4.11 Non-text Contrast | C | Borde de control 3.97:1; foco azul 7.94:1 sobre fondo y 9.51:1 sobre blanco. |
+| 1.4.12 Text Spacing | C | 60/60 con espaciado WCAG inyectado sin desbordamiento. |
+| 1.4.13 Content on Hover or Focus | P | El menú de perfil se cierra con `focusout`/`Escape`; no hay tooltips personalizados, pero no se auditaron todos los estados hover. |
+| 2.4.5 Multiple Ways | C | Navegación lateral, enlaces directos y rutas accesibles por URL. |
+| 2.4.6 Headings and Labels | P | Encabezados y etiquetas describen el contenido; 23 de los 28 componentes de página con encabezado usan `h2` y no incluyen `h1`, una mejora de jerarquía. |
+| 2.4.7 Focus Visible | C | `:focus-visible` global y foco visible probado en login, shell y móvil. |
+| 2.4.11 Focus Not Obscured (Minimum) | NV | No se recorrió la totalidad del foco con cabecera/sidebar fijos; no se observó ocultamiento en las pruebas puntuales. |
+| 2.5.7 Dragging Movements | N/A | No hay acciones de arrastre. |
+| 2.5.8 Target Size (Minimum) | C | 0 objetivos < 24×24 px en 60 comprobaciones (excluidos enlaces en línea y campos dentro de `label`). |
+| 3.1.2 Language of Parts | N/A | La interfaz está en español; siglas y nombres propios no constituyen pasajes en otro idioma. |
+| 3.2.3 Consistent Navigation | C | La navegación lateral y el orden de módulos son consistentes. |
+| 3.2.4 Consistent Identification | C | Misma función y mismo nombre/icono en las pantallas revisadas. |
+| 3.3.3 Error Suggestion | P | Los errores de API sugieren reintentar o revisar permisos; no todos los errores de validación ofrecen una corrección concreta. |
+| 3.3.4 Error Prevention (Legal, Financial, Data) | NV | Hay operaciones de informe/evidencia potencialmente irreversibles; no se encontró `confirm()` y no se demostró que el flujo cumpla las tres alternativas (reversible, verificado, confirmado). |
+| 3.3.8 Accessible Authentication (Minimum) | C | `autocomplete`, pegado de contraseña, botón mostrar/ocultar y sin prueba cognitiva. |
+| 4.1.3 Status Messages | C | `role="status"`, `role="alert"` y `aria-busy` en regiones de carga, vacío y error. |
+
+### 7.3 Balance
+
+| Resultado | Criterios | Proporción |
+|---|---:|---:|
+| Cumple | 30 | 54.5% |
+| Cumple parcial | 9 | 16.4% |
+| No verificado | 2 | 3.6% |
+| No aplicable | 14 | 25.5% |
+| **Total A/AA** | **55** | **100%** |
+
+**No se declara conformidad global.** Los 9 parciales y los 2 no verificados
+requieren revisión manual adicional; los N/A se justifican por ausencia de
+contenido multimedia, gestos, audio o mecanismos de ayuda.
+
+---
+
+## 8. Contraste y estilos
+
+Método: luminancia relativa WCAG 2.x; umbral 4.5:1 para texto normal, 3:1 para
+texto grande y componentes no textuales.
+
+| Primer plano / fondo | Ratio | Uso | Umbral | Resultado |
+|---|---:|---|---:|---|
+| `#172033` / `#ffffff` | 16.27:1 | Texto principal | 4.5 | Cumple |
+| `#172033` / `#eaeaf1` | 13.59:1 | Texto principal sobre fondo | 4.5 | Cumple |
+| `#526173` / `#ffffff` | 6.33:1 | Texto secundario | 4.5 | Cumple |
+| `#526173` / `#eaeaf1` | 5.29:1 | Texto secundario sobre fondo | 4.5 | Cumple |
+| `#475569` / `#ffffff` | 7.58:1 | Párrafos internos | 4.5 | Cumple |
+| `#475569` / `#eaeaf1` | 6.33:1 | Párrafos/breadcrumb | 4.5 | Cumple |
+| `#084878` / `#ffffff` | 9.51:1 | Encabezados y enlaces | 4.5 | Cumple |
+| `#084878` / `#eaeaf1` | 7.94:1 | Texto azul sobre fondo | 4.5 | Cumple |
+| `#ffffff` / `#084878` | 9.51:1 | Texto sobre botón/rail | 4.5 | Cumple |
+| `#b7353e` / `#ffffff` | 5.85:1 | Acento rojo | 4.5 | Cumple |
+| `#ffffff` / `#b7353e` | 5.85:1 | Texto sobre rojo | 4.5 | Cumple |
+| `#084878` / `#eaf2fa` | 8.41:1 | Encabezado de tabla | 4.5 | Cumple |
+| `#166534` / `#f0fdf4` | 6.81:1 | Éxito suave | 4.5 | Cumple |
+| `#854d0e` / `#fffbeb` | 6.61:1 | Advertencia suave | 4.5 | Cumple |
+| `#b91c1c` / `#fff4f4` | 6.01:1 | Peligro suave | 4.5 | Cumple |
+| `#087e78` / `#ffffff` | 4.92:1 | Acento teal | 4.5 | Cumple |
+| `#64748b` / `#eaeaf1` | 3.97:1 | Borde de control | 3.0 | Cumple (no textual) |
+| `#64748b` / `#ffffff` | 4.76:1 | Borde/texto secundario | 4.5 / 3.0 | Cumple |
+
+**Hallazgos de contraste:** no se encontró ningún texto normal por debajo de
+4.5:1 en los 16 pares de texto medidos. Los tokens `#ef392e`, `#377cf5`, `#2ca653` y
+`#f4b12d` no se usan como texto corrido; se reservan para indicadores. No fue
+necesario cambiar colores de marca: se mantuvo la identidad y se documentó el
+uso correcto. El borde `#64748b` sobre fondo cumple el umbral no textual de 3:1.
+
+---
+
+## 9. Rendimiento y métricas de laboratorio
+
+### 9.1 Build de producción
+
+| Artefacto | Bruto | Transferencia estimada |
+|---|---:|---:|
+| Inicial total | 396.52 kB | 103.58 kB |
+| `main` | 132.21 kB | 33.89 kB |
+| `styles` | 51.27 kB | 7.84 kB |
+| `access-routes` (lazy) | 123.68 kB | 21.10 kB |
+| `processes-routes` (lazy) | 53.24 kB | 10.28 kB |
+| `evidence-routes` (lazy) | 48.06 kB | 10.48 kB |
+
+### 9.2 Navegación, LCP y CLS
+
+Datos: [`tests/acceptance/results/accessibility-lab-metrics.json`](tests/acceptance/results/accessibility-lab-metrics.json).
+Servidor estático `14207`, backend `18086`, Edge 159, viewport 1280×720,
+`Cache-Control: no-store`; una pasada por ruta.
+
+| Métrica | Login | 29 rutas autenticadas |
+|---|---:|---:|
+| Listo (heading visible) | 484 ms | 396–577 ms (mediana 517 ms) |
+| FCP | 112 ms | 84–108 ms (mediana 92 ms) |
+| LCP | 112 ms | 136–244 ms (mediana 160 ms) |
+| CLS | 0.0006 | 0.0191–0.116 (mediana 0.0326) |
+| Transferencia | 711.2 kB | 613.8–735.6 kB |
+
+**Umbral CLS:** 28/30 rutas ≤ 0.1 (login + 27/29 autenticadas). Dos rutas
+superan levemente 0.1:
+
+| Ruta | CLS | Causa observada |
+|---|---:|---|
+| `/careers` | 0.116 | El panel de gestión y el pie se desplazan cuando terminan de cargar los datos y cambia el ancho del perfil por el intercambio de fuente. |
+| `/access/users` | 0.1102 | El panel de creación y el total de usuarios se desplazan al completarse la carga. |
+
+No son fallos de accesibilidad WCAG, pero sí una observación de rendimiento.
+Recomendación: reservar altura para los paneles asíncronos (skeleton con
+`min-height`) y evaluar `font-display: optional` o precarga de la fuente
+Poppins. No se aplicó en esta auditoría para no alterar la identidad visual sin
+medición de campo.
+
+### 9.3 Límite de los datos
+
+- **No hay datos de campo** de usuarios, dispositivos, redes ni lectores de
+  pantalla. Las cifras anteriores son de laboratorio y no representan a la
+  población estudiantil o administrativa.
+- No se ejecutó Lighthouse ni WebPageTest; FCP/LCP/CLS se obtuvieron con
+  PerformanceObserver y Navigation Timing en Playwright.
+- La transferencia incluye recursos de la ruta y respuestas de API; no es un
+  porcentaje de ahorro ni una medida de facturación.
+
+---
+
+## 10. Pruebas, comandos, pendientes y conclusión
+
+### 10.1 Comandos y resultados
+
+Comandos de Angular ejecutados desde `frontend/`; los scripts de medición se
+ejecutaron desde la raíz del repositorio:
+
+| Comando | Resultado |
+|---|---|
+| `npm run build` | PASS; 396.52 kB / 103.58 kB iniciales |
+| `npm run lint` | PASS, sin errores |
+| `npm test -- --watch=false` | PASS; 45 archivos, 204 pruebas |
+| `npm run test:accessibility` | PASS; 31/31 en 54.1 s |
+| Script local de Playwright (PerformanceObserver + Navigation Timing) | 29 rutas + login; JSON generado |
+| Script local de títulos (Playwright) | 29/29 autenticadas + login = 30/30 |
+| Script local responsive (Playwright) | 60/60 comprobaciones sin incidencias |
+| Cálculo de contraste (Node) | 18/18 pares conformes; 16/16 de texto ≥ 4.5:1 |
+
+La suite E2E crea una evidencia sintética real por API antes de recorrer las
+pantallas de evidencia. La medición de laboratorio usó la versión
+`d4c6c5ad-de23-4ce8-b748-96e2dcec7510`, sobre el proceso
+`d6000000-0000-0000-0000-000000000003`. Los identificadores cambian en cada
+ejecución; no son datos de producción.
+
+### 10.2 Suite Playwright
+
+[`tests/e2e/accessibility-complete-workflows.spec.ts`](tests/e2e/accessibility-complete-workflows.spec.ts):
+
+- 29 pruebas parametrizadas, una por pantalla autenticada.
+- 1 prueba de login inválido con dos alertas.
+- 1 prueba móvil 390×844: foco inicial, trampa `Tab`/`Shift+Tab`, `Escape`,
+  restauración del foco, `inert`, `aria-expanded`, cierre y ausencia de overflow.
+- Cada prueba verifica skip link, foco de usuario/contraseña, botón mostrar
+  contraseña, botón Ingresar, `main`, navegación principal, nombres accesibles,
+  `scope` de tablas, foco dentro de `main` y texto del pie.
+
+La suite corre en Edge con `workers: 1`, timeout de 60 s, contra
+`http://127.0.0.1:14206` y backend real. No usa `page.route` ni respuestas mock.
+
+### 10.3 Pruebas no ejecutadas y pendientes
+
+| Pendiente | Motivo | Estado |
+|---|---|---|
+| `npm run test:complete-workflows` | Requiere PostgreSQL, fixture `complete-workflow-performance-test,complete-workflow-acceptance-test` y backend 18087; no hay `psql` ni servicio disponible. | **Bloqueado** |
+| k6 | Requiere PostgreSQL y el backend de rendimiento; no se instaló ni se ejecutó. | **Bloqueado** |
+| Lector de pantalla (NVDA/JAWS/VoiceOver) | No disponible en el entorno de laboratorio. | **Pendiente** |
+| Firefox | La suite solo se ejecutó en Edge; no se probó paridad de motor. | **Pendiente** |
+| Zoom de solo texto 200% | No se ejecutó; sí se probó reflow a 320 px y espaciado de texto. | **Pendiente** |
+| Aviso de expiración de sesión | Timeout de inactividad de 30 min sin aviso previo ni extensión visible; revisar 2.2.1 y el manejo de 401. | **Pendiente** |
+| Datos de campo | No hay usuarios/dispositivos/red reales; solo datos sintéticos. | **No disponible** |
+| CLS de `/careers` y `/access/users` | 0.1102 y 0.116; requiere reserva de altura o precarga de fuentes. | **Abierto** |
+| Jerarquía `h1` | 23 de los 28 componentes de página con encabezado usan `h2` y no incluyen `h1`; no es fallo A/AA, pero es una mejora. | **Abierto** |
+| `npm audit` | Revisión previa reportó 72 vulnerabilidades (5 críticas) en dependencias de desarrollo; no afectan la UI desplegada, pero requieren revisión de cadena de suministro. | **Informativo** |
+
+No se inventaron resultados de complete-workflows ni de k6. Si se habilita
+PostgreSQL, ejecutar las suites en una base desechable y registrar versión,
+variables, casos omitidos y resultados.
+
+### 10.4 Conclusión
+
+El frontend queda **auditado y corregido** en los siguientes frentes:
+navegación móvil, roles y títulos, estados de carga/error/vacío, semántica de
+tablas, foco visible, mensajes de estado y responsive. Las 30 rutas se
+recorrieron con backend real y datos sintéticos; 31/31 pruebas E2E, 204/204
+unitarias y 60/60 comprobaciones responsive pasan.
+
+No se declara conformidad WCAG 2.2 A/AA global por los 9 criterios parciales,
+2 no verificados, la ausencia de lector de pantalla/Firefox y la falta de datos
+de campo. Tampoco se declara cumplimiento de rendimiento de campo: solo se
+aportan métricas de laboratorio.
+
+### 10.5 Mensaje de commit sugerido
+
+```text
+fix(frontend): complete accessibility states, roles and audit evidence
+
+- add role-aware routes and document titles for the 30 screens
+- complete loading/error/empty states and ARIA status messages
+- fix mobile focus trap, Escape handling and login layout shift
+- align evidence routes with API permissions and real audit data
+- extend Playwright accessibility suite to all routes and mobile
+- reconstruct design.md and frontend-audit.md with lab evidence
+
+Tests: npm run build; npm run lint; npm test -- --watch=false;
+npm run test:accessibility (31/31)
+```
+
+---
+
+## Anexo A. Evidencia rápida por archivo
+
+| Tema | Archivo / línea |
+|---|---|
+| Guard de roles | `frontend/src/app/features/access/access.guard.ts` 22–36 |
+| Rutas con roles | `frontend/src/app/app.routes.ts` 8–17; `features/**/*.routes.ts` |
+| Navegación y roles | `frontend/src/app/core/layout/app-layout.navigation.ts` 47–160 |
+| Shell y foco móvil | `frontend/src/app/core/layout/app-layout.component.ts` 28–185 |
+| Marcado del shell | `frontend/src/app/core/layout/app-layout.component.html` 1–126 |
+| Estilos del shell | `frontend/src/app/core/layout/app-layout.component.scss` 192–225 |
+| Foco global | `frontend/src/styles.scss` 36–64, 535–541 |
+| Contraste de párrafos | `frontend/src/styles.scss` 93–96 |
+| Tokens de marca | `frontend/src/tailwind.css` 8–26 |
+| Estados de modelos | `frontend/src/app/features/models/pages/*.page.ts` |
+| Estados de procesos | `frontend/src/app/features/processes/pages/*.page.ts` |
+| Estados de evidencias | `frontend/src/app/features/evidence/pages/*.page.ts` |
+| Estados de evaluaciones | `frontend/src/app/features/evaluations/pages/*.page.ts` |
+| Suite E2E | `tests/e2e/accessibility-complete-workflows.spec.ts` 49–176 |
+| Métricas | `tests/acceptance/results/accessibility-lab-metrics.json` |
+
+## Anexo B. Reproducibilidad mínima
+
+```powershell
+# Backend (desde backend/)
+$env:SEC_SQLITE_PATH = Join-Path $env:TEMP 'sigeac-accessibility-audit.sqlite'
+$env:SEC_TEST_FILE_ROOT = Join-Path $env:TEMP 'sigeac-accessibility-files'
+$env:SEC_CORS_ALLOWED_ORIGINS = 'http://127.0.0.1:14206'
+.\mvnw.cmd -q spring-boot:run `
+  '-Dspring-boot.run.profiles=sqlite-test,d6-mvp-test,d9-archive-test' `
+  '-Dspring-boot.run.useTestClasspath' `
+  "-Dspring-boot.run.additional-classpath-elements=$((Get-Location).Path)\target\test-classes" `
+  '-Dspring-boot.run.jvmArguments=-Dserver.port=18086'
+
+# Frontend (desde frontend/)
+npm.cmd start -- --host 127.0.0.1 --port 14206 --proxy-config proxy.d6.conf.json
+
+# Verificación
+npm.cmd run build
+npm.cmd run lint
+npm.cmd test -- --watch=false
+npm.cmd run test:accessibility
+```
+
+El build estático para métricas se sirve desde
+`frontend/dist/sec-unl-web/browser` en el puerto 14207; el detalle del script de
+medición se conserva en la evidencia de laboratorio, no como código de
+producción.
