@@ -23,7 +23,7 @@ export class PublicationPanel {
   private readonly notifications = inject(NotificationService);
   constructor(private readonly api: ModelApi) {}
   publish(): void {
-    if (!this.approverId) return;
+    if (this.busy() || !this.approverId) return;
     this.busy.set(true);
     const version = this.version();
     const request = this.configured() ? this.api.publishConfigured(version.id, version.revision, this.approverId)

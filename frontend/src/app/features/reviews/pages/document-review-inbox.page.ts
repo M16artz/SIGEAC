@@ -12,6 +12,7 @@ import {
 import {DisplayLabelPipe} from '../../../shared/labels/display-label.pipe';
 import {EvidenceReferenceComponent} from '../../../shared/labels/evidence-reference.component';
 import {RouterLink} from '@angular/router';
+import {finalize} from 'rxjs';
 
 const OUTCOME_OPTIONS: ReviewOutcomeCommand['outcome'][] = ['ACCEPTED', 'OBSERVED', 'REJECTED'];
 
@@ -74,7 +75,7 @@ interface CoverageOutcomeDraft {
         <section aria-labelledby="review-decision-form">
           <h3 id="review-decision-form">Decisión documental de "{{entry.title}}"</h3>
           @if (decisionError()) { <p role="alert">{{decisionError()}}</p> }
-          <form (ngSubmit)="record()" class="sigeac-form-layout"><div class="sigeac-form-grid">
+          <form (ngSubmit)="record()" class="sigeac-form-layout" [attr.aria-busy]="deciding()"><div class="sigeac-form-grid">
             <fieldset>
               <legend>Resultado por cobertura</legend>
               @for (draft of drafts(); track draft.requiredSourceId) {
@@ -117,7 +118,7 @@ interface CoverageOutcomeDraft {
                         (ngModelChange)="exceptionReason.set($event)"
                         maxlength="4000"></textarea></div>
             }
-            <div class="sigeac-form-actions"><button type="submit">Registrar decisión</button>
+            <div class="sigeac-form-actions"><button type="submit" [disabled]="deciding()">{{ deciding() ? 'Registrando decisión…' : 'Registrar decisión' }}</button>
             <button type="button" (click)="cancel()">Cancelar</button>
             </div></div>
           </form>
@@ -227,6 +228,7 @@ export class DocumentReviewInboxPage implements OnInit, OnChanges {
   }
 
   record(): void {
+    if (this.deciding()) return;
     const entry = this.selected();
     if (!entry) return;
     if (this.justification().trim().length < 10) {
@@ -253,15 +255,13 @@ export class DocumentReviewInboxPage implements OnInit, OnChanges {
       exceptionReason: this.exception() ? this.exceptionReason().trim() : null,
       justification: this.justification().trim(),
       outcomes
-    }, '"0"').subscribe({
+    }, '"0"').pipe(finalize(() => this.deciding.set(false))).subscribe({
       next: () => {
-        this.deciding.set(false);
         this.notifications.success('Decisión registrada', 'La revisión documental se guardó con sus fundamentos.');
         this.cancel();
         this.load();
       },
       error: () => {
-        this.deciding.set(false);
         this.notifications.error('No se pudo registrar la decisión', 'Verifique la revisión vigente y sus permisos antes de reintentar.');
       }
     });

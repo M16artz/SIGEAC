@@ -42,7 +42,7 @@ import {environment} from '../../../../environments/environment';
 
     <h3>Crear proceso</h3>
     <p>La versión publicada se fijará al activar.</p>
-    <form (ngSubmit)="create()" class="sigeac-form-layout">
+    <form (ngSubmit)="create()" class="sigeac-form-layout" [attr.aria-busy]="creating()">
       <div class="sigeac-form-grid">
         <div class="sigeac-form-search sigeac-form-wide">
           <div class="sigeac-form-field"><label for="career-query">Buscar carrera activa</label><input id="career-query" [(ngModel)]="careerQuery" name="careerQuery" maxlength="300"></div>
@@ -54,7 +54,7 @@ import {environment} from '../../../../environments/environment';
         <div class="sigeac-form-field"><label for="start">Inicio</label><input id="start" type="date" [(ngModel)]="start" name="start" required></div>
         <div class="sigeac-form-field"><label for="end">Fin</label><input id="end" type="date" [(ngModel)]="end" name="end" required></div>
         <div class="sigeac-form-field"><label for="model">Versión publicada</label><input id="model" [(ngModel)]="modelVersionId" name="model" required></div>
-        <div class="sigeac-form-actions"><button [disabled]="!careerId">Crear proceso en preparación</button></div>
+        <div class="sigeac-form-actions"><button type="submit" [disabled]="creating() || !careerId">{{ creating() ? 'Creando proceso…' : 'Crear proceso en preparación' }}</button></div>
       </div>
     </form>
     @if (careersLoading()) {
@@ -83,6 +83,7 @@ export class ProcessCreatePage implements OnInit {
   modelVersionId = '';
   readonly processes = signal<readonly ProcessView[]>([]);
   readonly loading = signal(false);
+  readonly creating = signal(false);
   readonly careersLoading = signal(false);
   readonly created = signal<ProcessView | null>(null);
   readonly error = signal('');
@@ -110,10 +111,12 @@ export class ProcessCreatePage implements OnInit {
   }
 
   create(): void {
+    if (this.creating()) return;
+    this.creating.set(true);
     this.api.create({
       careerId: this.careerId, code: this.code, name: this.name,
       periodStart: this.start, periodEnd: this.end, modelVersionId: this.modelVersionId
-    }).subscribe({
+    }).pipe(finalize(() => this.creating.set(false))).subscribe({
       next: process => { this.created.set(process); this.notifications.success('Proceso creado', 'El proceso está disponible para preparar su planificación.'); this.load(); },
       error: () => this.notifications.error('No se pudo crear el proceso', 'Revise los datos, las fechas y sus permisos.')
     });

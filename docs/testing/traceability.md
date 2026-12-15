@@ -5,6 +5,27 @@ quickstart/restauración ejecutados. Las tablas históricas conservan el alcance
 de sus fechas; la matriz de cierre al final registra la verificación actual.
 T111 sigue pendiente de aprobación humana.
 
+## Corrección frontend #12 / H04 — 2026-12-15
+
+Base: `main` en `0cbb4ecd8e5e32cf86ac8708b3e53a10b08950b0`.
+Alcance aprobado: evitar solicitudes duplicadas durante una mutación pendiente,
+liberar el bloqueo tanto en éxito como en error y conservar los datos para
+reintentar. No cambia contratos REST, permisos, revisiones ni identidad visual.
+
+| Flujo / trazabilidad | Implementación | Pruebas deterministas añadidas |
+|---|---|---|
+| Modelos D2 / P03–P04 | `model-editor.page.ts`: guardias y estados independientes para creación, guardado de borrador y aplicabilidad; `publication-panel.component.ts`: guardia adicional de publicación. | `model-editor.page.spec.ts`, `publication-panel.component.spec.ts`: activaciones consecutivas con respuesta pendiente, controles deshabilitados, liberación tras éxito/error y reintento con los datos conservados. Incluye creación/reemplazo de borrador y ambas variantes de publicación. |
+| Procesos D3 / P05 | `process-create.page.ts`: guardia, botón deshabilitado y `finalize`. | `process-create.page.spec.ts`: una sola llamada a creación, desbloqueo tras éxito/error, formulario y payload conservados. |
+| Revisión D5 / P09 | `document-review-inbox.page.ts`: guardia `deciding`, botón deshabilitado y `finalize`. | `document-review-inbox.page.spec.ts`: una sola decisión, desbloqueo tras éxito/error y conservación de selección, fundamento y coberturas cuando falla. |
+
+**Verificación unitaria PASS (2026-12-15):** tras autorización explícita se
+instalaron las dependencias mediante `npm ci` sin modificar el lockfile y se
+ejecutaron únicamente las cuatro suites anteriores: 4 archivos y 24 pruebas
+PASS, salida 0. Esto sustituye el bloqueo inicial `ng: not found` (127).
+No se reejecutó lint ni build de aplicación; queda pendiente la comprobación
+de doble clic/Enter en navegador. No se declara aceptación final de #12.
+El detalle se registra en `frontend-audit.md`, anexo G.
+
 ## Evidencia ejecutada D1 — 2026-10-21
 
 La [entrega técnica D1](../../tests/acceptance/results/d1-careers.md) sí ejecuta

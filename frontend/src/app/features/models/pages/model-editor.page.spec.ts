@@ -1,9 +1,9 @@
 import {provideZonelessChangeDetection, signal} from '@angular/core';
 import {TestBed} from '@angular/core/testing';
-import {of} from 'rxjs';
+import {of, Subject} from 'rxjs';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {ModelApi} from '../data-access/model-api.service';
-import {ModelVersion} from '../data-access/model.models';
+import {EvaluationModel, ModelCareerApplicability, ModelVersion} from '../data-access/model.models';
 import {EntityNamesService} from '../../../shared/labels/entity-names.service';
 import {AccessSessionService} from '../../access/data-access/access-session.service';
 import {NotificationService} from '../../../shared/notifications/notification.service';
@@ -160,6 +160,95 @@ describe('ModelEditorPage', () => {
     expect(api.createConfiguredVersion).not.toHaveBeenCalled();
     expect(component.message()).toContain('escala existente');
   });
+
+  for (const outcome of ['success', 'error'] as const) {
+    it(`blocks duplicate model creation and releases the form after ${outcome}`, () => {
+      const pending = new Subject<EvaluationModel>();
+      api.createModel.mockReturnValueOnce(pending);
+      const {component, fixture} = page();
+      component.name = 'Modelo sintético';
+      component.description = 'Descripción conservada';
+      component.createModel();
+      component.createModel();
+      fixture.detectChanges();
+      const button = fixture.nativeElement.querySelector('form button') as HTMLButtonElement;
+      expect(api.createModel).toHaveBeenCalledTimes(1);
+      expect(button.disabled).toBe(true);
+      if (outcome === 'error') pending.error(new Error('Network error'));
+      else {
+        pending.next({id: 'model-1', name: component.name, description: component.description, createdBy: 'actor', createdAt: ''});
+        pending.complete();
+      }
+      fixture.detectChanges();
+      expect(button.disabled).toBe(false);
+      expect(component.name).toBe('Modelo sintético');
+      expect(component.description).toBe('Descripción conservada');
+      component.createModel();
+      expect(api.createModel).toHaveBeenCalledTimes(2);
+    });
+
+    for (const editing of [false, true]) {
+      it(`blocks duplicate draft ${editing ? 'updates' : 'creation'} and releases after ${outcome}`, () => {
+        const pending = new Subject<ModelVersion>();
+        const request = editing ? api.replaceConfigured : api.createConfiguredVersion;
+        request.mockReturnValueOnce(pending);
+        const {component, fixture} = page();
+        component.modelId.set('model-1');
+        component.source = 'Fuente conservada';
+        component.nodes = nodes();
+        component.configuration = draftConfiguration();
+        if (editing) component.editingVersion.set(version());
+        const configuration = JSON.stringify(component.configuration);
+        component.createConfigured();
+        component.createConfigured();
+        fixture.detectChanges();
+        const button = fixture.nativeElement.querySelectorAll('form')[1].querySelector('button[type="submit"]') as HTMLButtonElement;
+        expect(request).toHaveBeenCalledTimes(1);
+        expect(button.disabled).toBe(true);
+        if (outcome === 'error') pending.error(new Error('Network error'));
+        else { pending.next(version()); pending.complete(); }
+        fixture.detectChanges();
+        expect(button.disabled).toBe(false);
+        expect(component.source).toBe('Fuente conservada');
+        expect(JSON.stringify(component.configuration)).toBe(configuration);
+        component.createConfigured();
+        expect(api.createConfiguredVersion.mock.calls.length + api.replaceConfigured.mock.calls.length).toBe(2);
+      });
+    }
+
+    it(`blocks duplicate applicability decisions and releases after ${outcome}`, () => {
+      const pending = new Subject<ModelCareerApplicability>();
+      api.decideApplicability.mockReturnValueOnce(pending).mockReturnValue(of());
+      const {component, fixture} = page();
+      const published = version({status: 'PUBLISHED'});
+      component.version.set(published);
+      component.careerId = 'career-1';
+      component.decisionReason = 'Fundamento conservado';
+      component.decide(published);
+      component.decide(published);
+      fixture.detectChanges();
+      const button = fixture.nativeElement.querySelector('#career-id').closest('form').querySelector('button[type="submit"]') as HTMLButtonElement;
+      expect(api.decideApplicability).toHaveBeenCalledTimes(1);
+      expect(button.disabled).toBe(true);
+      if (outcome === 'error') pending.error(new Error('Network error'));
+      else {
+        pending.next({
+          id: 'decision-1', modelVersionId: published.id, careerId: 'career-1', status: 'APPLICABLE',
+          validFrom: component.validFrom, revision: 1, decidedBy: 'actor', decidedAt: '2026-01-01T00:00:00Z',
+          provenance: {authorityFunction: component.authorityFunction, legalBasis: component.legalBasis,
+            documentReference: component.decisionDocument, reason: component.decisionReason}
+        });
+        pending.complete();
+        expect(component.applicability()).toHaveLength(1);
+      }
+      fixture.detectChanges();
+      expect(button.disabled).toBe(false);
+      expect(component.careerId).toBe('career-1');
+      expect(component.decisionReason).toBe('Fundamento conservado');
+      component.decide(published);
+      expect(api.decideApplicability).toHaveBeenCalledTimes(2);
+    });
+  }
 });
 
 function version(overrides: Partial<ModelVersion> = {}): ModelVersion {

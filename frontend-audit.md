@@ -857,3 +857,85 @@ decisión ni listas por comas como entradas manuales en los flujos ordinarios.
 Las excepciones avanzadas están justificadas, colapsadas y documentadas. Los
 cambios permanecen en el árbol de trabajo sobre `e613bc1e`; no se creó un
 commit nuevo para este anexo.
+
+## Anexo G. Issue #12 / H04 — bloqueo de mutaciones duplicadas
+
+Revisión y corrección sobre `main`, base
+`0cbb4ecd8e5e32cf86ac8708b3e53a10b08950b0`, el 2026-12-15.
+Los cambios de este anexo están sin commit. No se cerró ni modificó la issue.
+
+### Alcance y criterio de aceptación
+
+Dos activaciones rápidas de la misma mutación deben generar una única
+solicitud mientras la primera está pendiente. Al terminar con éxito o error se
+libera el bloqueo; un fallo conserva el formulario y permite reintentar.
+Es una protección del cliente, no una garantía de idempotencia del servidor
+entre pestañas o clientes distintos.
+
+### Corrección y comprobación de alcance
+
+- `document-review-inbox.page.ts`: reutiliza `deciding` como guardia al entrar
+  en `record()`, deshabilita el envío y libera mediante `finalize`. Conserva
+  justificación, selección, excepción y resultados por cobertura si falla.
+- `model-editor.page.ts`: estados independientes para crear modelo y
+  crear/reemplazar borrador; guardia para la decisión de aplicabilidad.
+  Los botones correspondientes se deshabilitan durante el envío y los tres
+  estados se liberan mediante `finalize`. No se modifican validaciones, DTO,
+  revisión optimista ni configuración del modelo.
+- `publication-panel.component.ts`: la publicación invocada desde el editor
+  ya deshabilitaba su botón y usaba `finalize`; se completa con una guardia en
+  el handler para impedir duplicación por invocaciones consecutivas.
+- `process-create.page.ts`: estado `creating`, guardia en `create()`, botón
+  deshabilitado y liberación con `finalize`; conserva campos y payload.
+- Los formularios afectados exponen `aria-busy` y texto de envío en curso;
+  se conserva la infraestructura existente de notificaciones. No hay cambios
+  de CSS, dependencias, contratos, permisos ni despliegue.
+
+Las pruebas usan `Subject` para mantener la respuesta pendiente y entregar
+éxito/error de forma determinista, sin esperas temporales. Se amplían
+`model-editor.page.spec.ts` y `document-review-inbox.page.spec.ts`, y se añaden
+`process-create.page.spec.ts` y `publication-panel.component.spec.ts`.
+La trazabilidad se incorpora a `docs/testing/traceability.md`.
+
+### Validación y límites
+
+- Pruebas unitarias afectadas: no pudieron arrancar, `ng: not found` (127).
+- `npm run lint`: no pudo usar la configuración local; ejecutó ESLint global
+  6.4.0 y terminó con salida 2. No se instalaron dependencias para resolverlo.
+- Queda pendiente ejecutar las cuatro suites afectadas y el lint con las
+  dependencias declaradas por el proyecto, y verificar doble clic/Enter con
+  backend sintético y respuesta demorada. No se ejecutó build ni navegador.
+
+**Estado:** corrección implementada con pruebas añadidas, validación dinámica
+pendiente. No se reutilizan resultados PASS de anexos anteriores.
+
+Revalidación estática adicional (2026-12-15): la corrección ya estaba presente
+en el árbol de trabajo al iniciar esta revisión y se preservó. Los tres archivos
+solicitados tienen guardia síncrona en el handler, botón de envío deshabilitado
+y liberación con `finalize`; sus ramas de error no reinician el formulario.
+Se refuerza la prueba de revisión documental para conservar resultados y notas
+por cobertura, excepción y motivo, y verificar que el reintento envía el mismo
+payload. No se ejecutaron pruebas, lint ni build en esta revisión; requieren
+autorización explícita según las instrucciones del proyecto. Esta comprobación
+no acredita doble escritura en servidor ni sustituye la validación dinámica.
+
+Intento posterior con autorización explícita del usuario (2026-12-15): se
+ejecutó `npm test -- --include=src/app/features/reviews/pages/document-review-inbox.page.spec.ts --include=src/app/features/models/pages/model-editor.page.spec.ts --include=src/app/features/processes/pages/process-create.page.spec.ts --include=src/app/features/models/ui/publication-panel.component.spec.ts`
+desde `frontend`. El proceso terminó con código 127 (`sh: 1: ng: not found`),
+antes de ejecutar cualquier prueba. No se instalaron dependencias ni se ejecutó
+lint o build. La validación dinámica de H04 continúa pendiente.
+
+Validación unitaria posterior autorizada (2026-12-15): Node `v24.17.0` y npm
+`11.13.0`; instalación con `npm ci --cache /tmp/opencode/npm-cache`, salida 0,
+sin cambios en `package.json` ni `package-lock.json`. Se repitió el comando de
+las cuatro suites indicado arriba: **4 archivos PASS, 24 pruebas PASS**, salida
+0, Vitest `5.0.5`. Este resultado sustituye el bloqueo de ejecución anterior
+para las pruebas unitarias de H04, incluida la conservación del formulario y
+el reintento con el mismo payload tras fallo de revisión documental.
+
+La instalación informó 72 vulnerabilidades (3 bajas, 56 moderadas, 8 altas y
+5 críticas) y advertencias de dependencias pares/obsoletas; no se ejecutó
+`npm audit fix` ni se cambiaron versiones. No se ejecutó lint ni build de
+aplicación independiente (el runner compiló los bundles de prueba). Sigue
+pendiente la comprobación de doble clic/Enter en navegador; las pruebas no
+acreditan doble escritura ni idempotencia en servidor. No se cerró la issue.

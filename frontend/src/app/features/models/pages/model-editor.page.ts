@@ -12,6 +12,7 @@ import {displayLabel} from '../../../shared/labels/display-labels';
 import {environment} from '../../../../environments/environment';
 import {EntityNamesService} from '../../../shared/labels/entity-names.service';
 import {PersonPickerComponent} from '../../../shared/labels/person-picker.component';
+import {finalize} from 'rxjs';
 
 type NodeType = NonNullable<ModelNode['nodeType']>;
 type SourceType = RequiredSource['sourceType'];
@@ -131,10 +132,10 @@ interface ConfigurationDraft {
   <p>Configure la jerarquía, las fuentes y las reglas del modelo de evaluación.</p>
  </header>
  <section class="sigeac-page-body">
- <form (ngSubmit)="createModel()" class="sigeac-form-layout"><div class="sigeac-form-grid">
+ <form (ngSubmit)="createModel()" class="sigeac-form-layout" [attr.aria-busy]="creatingModel()"><div class="sigeac-form-grid">
   <div class="sigeac-form-field"><label for="model-name">Nombre</label><input id="model-name" [(ngModel)]="name" name="name" required maxlength="200"></div>
   <div class="sigeac-form-field sigeac-form-wide"><label for="model-description">Descripción</label><textarea id="model-description" [(ngModel)]="description" name="description"></textarea></div>
-  <div class="sigeac-form-actions"><button>Crear modelo</button></div>
+  <div class="sigeac-form-actions"><button type="submit" [disabled]="creatingModel()">{{ creatingModel() ? 'Creando modelo…' : 'Crear modelo' }}</button></div>
  </div>
  </form>
  @if(modelId()){
@@ -158,7 +159,7 @@ interface ConfigurationDraft {
    }
   </div>
  </section>
- <form (ngSubmit)="createConfigured()" class="sigeac-form-layout"><div class="sigeac-form-grid">
+ <form (ngSubmit)="createConfigured()" class="sigeac-form-layout" [attr.aria-busy]="savingConfigured()"><div class="sigeac-form-grid">
   <h3>Versión en borrador completa</h3>
   <p>La estructura se completa con controles guiados. Los identificadores internos y los
     vínculos entre nodos, escalas, reglas y fuentes se generan automáticamente.</p>
@@ -466,7 +467,7 @@ interface ConfigurationDraft {
   </fieldset>
 
   @if(message()){<p role="alert">{{message()}}</p>}
-  <div class="sigeac-form-actions"><button>@if (editingVersion()) { Guardar cambios del borrador } @else { Crear borrador configurable }</button></div>
+  <div class="sigeac-form-actions"><button type="submit" [disabled]="savingConfigured()">@if (savingConfigured()) { Guardando borrador… } @else if (editingVersion()) { Guardar cambios del borrador } @else { Crear borrador configurable }</button></div>
  </div>
  </form>}
  @if(version();as value){
@@ -481,7 +482,7 @@ interface ConfigurationDraft {
   <h3 id="applicability-title">Aplicabilidad institucional por carrera</h3>
   <p>La publicación no infiere vigencia. Registre una decisión explícita con procedencia.</p>
   @if(names.loading()){<p role="status">Consultando carreras…</p>}
-  <form (ngSubmit)="decide(value)" class="sigeac-form-layout"><div class="sigeac-form-grid">
+  <form (ngSubmit)="decide(value)" class="sigeac-form-layout" [attr.aria-busy]="applicabilityBusy()"><div class="sigeac-form-grid">
    <div class="sigeac-form-field"><label for="career-id">Carrera</label><select id="career-id" [(ngModel)]="careerId" name="careerId" required><option value="">Seleccione una carrera</option>@for(career of names.careers();track career.id){<option [value]="career.id">{{career.data.name}}</option>}</select>
     @if(!names.loading() && names.careers().length===0){<p>No hay carreras disponibles para su sesión; la decisión no puede registrarse.</p>}</div>
    <div class="sigeac-form-field"><label for="decision">Decisión</label><select id="decision" [(ngModel)]="decision" name="decision"><option value="APPLICABLE">Aplicable</option><option value="NOT_APPLICABLE">No aplicable</option><option value="EXPIRED">Vencida</option></select></div>
@@ -491,7 +492,7 @@ interface ConfigurationDraft {
    <div class="sigeac-form-field"><label for="legal-basis">Base legal o decisión</label><input id="legal-basis" [(ngModel)]="legalBasis" name="legalBasis" required></div>
    <div class="sigeac-form-field sigeac-form-wide"><label for="decision-document">Documento de respaldo</label><input id="decision-document" [(ngModel)]="decisionDocument" name="decisionDocument" required></div>
    <div class="sigeac-form-field sigeac-form-wide"><label for="decision-reason">Motivo</label><textarea id="decision-reason" [(ngModel)]="decisionReason" name="decisionReason" required></textarea></div>
-   <div class="sigeac-form-actions"><button [disabled]="applicabilityBusy()">Registrar decisión</button></div>
+   <div class="sigeac-form-actions"><button type="submit" [disabled]="applicabilityBusy()">{{ applicabilityBusy() ? 'Registrando decisión…' : 'Registrar decisión' }}</button></div>
   </div>
   </form>
   @if(latestApplicability();as latest){<p role="status">Última decisión: {{latest.status | displayLabel}} · revisión {{latest.revision}} · desde {{latest.validFrom}}</p>}
@@ -508,6 +509,8 @@ export class ModelEditorPage{
  nodes:NodeDraft[]=[];
  configuration:ConfigurationDraft={indicators:[],scales:[],rules:[]};
  readonly modelId=signal('');
+ readonly creatingModel=signal(false);
+ readonly savingConfigured=signal(false);
  readonly version=signal<ModelVersion|null>(null);
  readonly message=signal('');
  readonly drafts=signal<readonly ModelVersion[]>([]);
@@ -531,15 +534,21 @@ export class ModelEditorPage{
    this.configuration=draftConfiguration(defaultConfiguration());
   }
  }
- createModel(){this.api.createModel(this.name,this.description).subscribe({next:m=>{this.modelId.set(m.id);this.selectedDraftId='';this.editingVersion.set(null);this.refreshDrafts(m.id);this.notifications.success('Modelo creado','El modelo está disponible para configurar sus versiones.');},error:()=>this.notifications.error('No se pudo crear el modelo','Revise los datos y sus permisos.')});}
+ createModel(){
+  if(this.creatingModel())return;
+  this.creatingModel.set(true);
+  this.api.createModel(this.name,this.description).pipe(finalize(()=>this.creatingModel.set(false))).subscribe({next:m=>{this.modelId.set(m.id);this.selectedDraftId='';this.editingVersion.set(null);this.refreshDrafts(m.id);this.notifications.success('Modelo creado','El modelo está disponible para configurar sus versiones.');},error:()=>this.notifications.error('No se pudo crear el modelo','Revise los datos y sus permisos.')});
+ }
  createConfigured(){
+  if(this.savingConfigured())return;
   const issue=this.configurationIssue();
   if(issue){this.message.set(issue);return;}
   this.message.set('');
   const draft={source:this.source.trim(),nodes:this.nodes.map(toNode),configuration:toConfiguration(this.configuration)};
   const editing=this.editingVersion();
+  this.savingConfigured.set(true);
   const request=editing?this.api.replaceConfigured(editing.id,editing.revision,draft):this.api.createConfiguredVersion(this.modelId(),draft);
-  request.subscribe({next:v=>{this.version.set(v);this.editingVersion.set(v);this.selectedDraftId=v.id;this.refreshDrafts();this.notifications.success(editing?'Borrador actualizado':'Borrador creado','La configuración se guardó correctamente.');},error:()=>this.notifications.error(editing?'No se pudo actualizar el borrador':'No se pudo crear el borrador','Revise la configuración e inténtelo nuevamente.')});
+  request.pipe(finalize(()=>this.savingConfigured.set(false))).subscribe({next:v=>{this.version.set(v);this.editingVersion.set(v);this.selectedDraftId=v.id;this.refreshDrafts();this.notifications.success(editing?'Borrador actualizado':'Borrador creado','La configuración se guardó correctamente.');},error:()=>this.notifications.error(editing?'No se pudo actualizar el borrador':'No se pudo crear el borrador','Revise la configuración e inténtelo nuevamente.')});
  }
  loadDraft(id:string){
   this.selectedDraftId=id;
@@ -564,7 +573,7 @@ export class ModelEditorPage{
   this.message.set('');
  }
  published(version:ModelVersion){this.version.set(version);this.refreshDrafts();this.api.applicability(version.id).subscribe({next:values=>this.applicability.set(values),error:()=>this.applicability.set([])});}
- decide(version:ModelVersion){if(!this.careerId){this.message.set('Indique la carrera.');return;}this.applicabilityBusy.set(true);const revision=this.latestApplicability()?.revision??0;const input:ApplicabilityInput={careerId:this.careerId,decision:this.decision,validFrom:this.validFrom,validUntil:this.validUntil||null,provenance:{authorityFunction:this.authorityFunction,legalBasis:this.legalBasis,documentReference:this.decisionDocument,reason:this.decisionReason}};this.api.decideApplicability(version.id,revision,input).subscribe({next:value=>{this.applicability.set([...this.applicability(),value]);this.applicabilityBusy.set(false);this.notifications.success('Decisión registrada','La aplicabilidad se actualizó con su fundamento.');},error:()=>{this.applicabilityBusy.set(false);this.notifications.error('No se pudo registrar la decisión','Revise la carrera, la vigencia y sus permisos.');}});}
+ decide(version:ModelVersion){if(this.applicabilityBusy())return;if(!this.careerId){this.message.set('Indique la carrera.');return;}this.applicabilityBusy.set(true);const revision=this.latestApplicability()?.revision??0;const input:ApplicabilityInput={careerId:this.careerId,decision:this.decision,validFrom:this.validFrom,validUntil:this.validUntil||null,provenance:{authorityFunction:this.authorityFunction,legalBasis:this.legalBasis,documentReference:this.decisionDocument,reason:this.decisionReason}};this.api.decideApplicability(version.id,revision,input).pipe(finalize(()=>this.applicabilityBusy.set(false))).subscribe({next:value=>{this.applicability.set([...this.applicability(),value]);this.notifications.success('Decisión registrada','La aplicabilidad se actualizó con su fundamento.');},error:()=>{this.notifications.error('No se pudo registrar la decisión','Revise la carrera, la vigencia y sus permisos.');}});}
  latestApplicability():ModelCareerApplicability|null{const values=this.applicability().filter(value=>value.careerId===this.careerId);return values.length?values[values.length-1]:null;}
  referenceCount(version:ModelVersion){return version.configuration?.indicators.reduce((total,indicator)=>total+(indicator.normativeReferences?.length??0),0)??0;}
  pendingCount(version:ModelVersion){return version.configuration?.indicators.reduce((total,indicator)=>total+(indicator.normativeReferences?.filter(reference=>reference.verificationStatus==='PENDING_VALIDATION').length??0),0)??0;}
