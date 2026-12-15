@@ -765,3 +765,95 @@ modificó el workflow: no hay discrepancia verificable con la política.
 **Resultado:** H19 queda **corregido** en la cobertura del lint. La validación
 se ejecutó contra el árbol de trabajo sobre `ad687aff`; los cambios de esta
 corrección no se han confirmado en un commit nuevo.
+
+## Anexo F. Revalidación de H10 — entradas manuales en editores
+
+**Nota de trazabilidad.** `frontend-audit.md` no contiene el literal `H10` ni
+lo define como hallazgo de este documento. La única coincidencia local del
+literal está en un informe backend del 2026-11-06 sobre la rectificación y
+`If-Match`, ajena a este encargo. Se conserva la etiqueta del encargo y se
+revalida el problema verificable: UUID, JSON, códigos internos y listas
+separadas por comas escritos a mano en los editores de modelos, del ciclo del
+informe y de asignaciones.
+
+La revisión se hizo el 2026-12-15 sobre la rama `Flores_Emilio`, HEAD
+`e613bc1e3335a2289de35ab0c6630b79d39f6333`, con `main` integrado, sin Docker,
+sin cambios de contratos backend y sin dependencias nuevas. Los cambios de
+este anexo quedaron en el árbol de trabajo sobre ese HEAD.
+
+### Inventario revalidado
+
+| Archivo | Entrada manual encontrada | Sustitución aplicada |
+|---|---|---|
+| `frontend/src/app/features/models/pages/model-editor.page.ts` | Dos textareas de JSON crudo (`nodesJson`, `configurationJson`) para nodos y configuración completa. | Editores de jerarquía, escalas, opciones, reglas, variables, umbrales, definiciones, fuentes y referencias. El DTO se construye al enviar. |
+| `frontend/src/app/features/reports/pages/report-workflow.page.ts` | UUID de regla de agregación, revisión de consolidación, UUID de participantes separados por coma, UUID de versión de corrección, UUID de asignación de autoridad y códigos `APPROVED`/`RETURNED` visibles. | Selector de reglas `VALIDATED` del modelo, selección múltiple de asignaciones, selector de corrección filtrado por fecha, selector de asignación propia y etiquetas legibles. La revisión de consolidación queda como control avanzado colapsable. |
+| `frontend/src/app/features/processes/ui/process-assignment-form.component.ts` | No se encontraron UUID, JSON ni listas manuales: indicador, persona y función ya usan selectores legibles. | Sin cambios funcionales. Se añadió cobertura automatizada del DTO y de las validaciones. |
+| `frontend/src/app/shared/labels/person-picker.component.ts` | Referencia manual de persona cuando el directorio no está disponible. | Se conserva como modo avanzado colapsable, documentado y condicionado a la ausencia del directorio. |
+
+### Cambios por archivo
+
+- `model-editor.page.ts`: los nodos se editan por nivel (criterio, subcriterio e
+  indicador) y las referencias entre nodos, escalas, reglas y fuentes se
+  resuelven con los identificadores generados por el propio editor. Las reglas
+  cualitativas manuales exigen escala y descartan fórmula, estrategia,
+  variables y umbrales; las referencias verificadas exigen emisor, edición,
+  disposición, SHA-256 de 64 caracteres, persona y fecha. Se añadió la carga de
+  borradores existentes del modelo y el guardado con `replaceConfigured`
+  usando la revisión hidratada. Los estados de consulta, vacío y error de la
+  lista de borradores no bloquean la creación de uno nuevo.
+- `model-api.service.ts`: se añadió la consulta
+  `GET /model-versions/{id}/configured` ya existente en el backend, sin cambiar
+  contratos ni métodos previos.
+- `report-workflow.page.ts`: la regla de agregación se puebla solo con reglas
+  `VALIDATED` de la versión de modelo del proceso; si no hay reglas o falla la
+  consulta, la consolidación sigue disponible sin regla. Los participantes se
+  seleccionan entre las asignaciones propias compatibles con la carrera y el
+  proceso; la corrección se elige entre las versiones emitidas no anteriores a
+  la observación; la autoridad se elige entre las asignaciones propias. La
+  revisión esperada de la cadena se conserva en un bloque avanzado porque la
+  API exige la revisión de la última consolidación y no expone un `GET` de
+  consolidaciones.
+- `person-picker.component.ts`: el fallback solo aparece cuando el directorio
+  no está disponible, permanece cerrado y explica que se trata de un
+  identificador autorizado que la API validará. No se convierte en la vía
+  ordinaria.
+- Pruebas: se creó `model-editor.page.spec.ts` (creación, serialización exacta,
+  hidratación y reemplazo, reglas de referencias y de reglas manuales), se creó
+  `process-assignment-form.component.spec.ts` (selectores legibles, DTO exacto
+  y validación local) y se amplió `report-workflow.page.spec.ts` (reglas
+  validadas, error de catálogo sin bloqueo, participantes, corrección,
+  autoridad y etiquetas). También se amplió `person-picker.component.spec.ts`
+  para comprobar la documentación del modo avanzado.
+
+### Entradas avanzadas conservadas y justificación
+
+- **Revisión previa de la consolidación:** es un control numérico de
+  concurrencia, no un UUID de negocio. El backend exige `If-Match` con la
+  revisión de la última consolidación y no ofrece un endpoint para consultarla
+  por proceso; se mantiene colapsado y con explicación.
+- **Referencia de persona en `person-picker`:** solo se muestra si el
+  directorio de usuarios no está disponible. Se documenta como UUID autorizado
+  y la API sigue validando existencia, vigencia y permisos.
+- **Identificadores internos generados:** los nodos, reglas, fuentes, escalas,
+  opciones y referencias nuevos reciben UUID en el cliente porque el backend
+  acepta identificadores nulos, pero el mismo payload necesita referencias
+  coherentes entre sí (`source.indicatorNodeId`, `rule.scaleId`,
+  `threshold.ratingOptionId`). El usuario no los escribe.
+- **Fórmula, estrategia, método y política de datos faltantes:** son texto de
+  dominio del modelo, no JSON libre; se conservan como campos guiados con
+  validación y ayuda contextual.
+
+### Evidencia de ejecución
+
+| Comando (desde `frontend/`) | Resultado |
+|---|---|
+| `npm test` | **0** — 47 archivos de prueba, 216 pruebas aprobadas. Incluye los tres componentes y el selector de personas. |
+| `npm run lint` | **0** — sin errores en TypeScript, HTML externo ni templates inline. |
+| `npm run build` | **0** — compilación de producción completada; salida inicial 397.49 kB (103.71 kB estimados de transferencia), en `frontend/dist/sec-unl-web`. |
+
+**Resultado:** H10 queda **corregido** en `model-editor`, `report-workflow` y
+`process-assignment-form`. No quedan UUID, JSON crudo, códigos internos de
+decisión ni listas por comas como entradas manuales en los flujos ordinarios.
+Las excepciones avanzadas están justificadas, colapsadas y documentadas. Los
+cambios permanecen en el árbol de trabajo sobre `e613bc1e`; no se creó un
+commit nuevo para este anexo.

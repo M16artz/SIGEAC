@@ -28,6 +28,8 @@ describe('PersonPickerComponent', () => {
   it('preserves an explicit reference workflow without exposing it in the ordinary picker', () => {
     const fixture = setup(); const root = fixture.nativeElement as HTMLElement;
     expect(root.querySelector('details')?.open).toBe(false);
+    expect(root.textContent).toContain('Modo avanzado');
+    expect(root.textContent).toContain('UUID');
     fixture.componentRef.setInput('value', 'authorized-reference'); fixture.detectChanges();
     expect(root.querySelector('select')?.required).toBe(false);
     expect(root.querySelector('input')?.value).toBe('authorized-reference');

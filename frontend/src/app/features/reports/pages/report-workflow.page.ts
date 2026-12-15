@@ -1,5 +1,5 @@
 import {DatePipe} from '@angular/common';
-import {ChangeDetectionStrategy, Component, OnDestroy, OnInit, inject, signal} from '@angular/core';
+import {ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject, signal} from '@angular/core';
 import {NotificationService} from '../../../shared/notifications/notification.service';
 import {FormsModule} from '@angular/forms';
 import {Observable, Subscription, catchError, forkJoin, of, switchMap} from 'rxjs';
@@ -8,9 +8,16 @@ import {ProcessApi, ProcessView} from '../../processes/data-access/process-api.s
 import {ApprovalEvent, Finding, FindingData, FindingPage, Observation, ReportApi, ReportVersion, Reply, Socialization, VersionPage} from '../data-access/report-api.service';
 import {DisplayLabelPipe} from '../../../shared/labels/display-label.pipe';
 import {displayLabel} from '../../../shared/labels/display-labels';
+import {AccessSessionService} from '../../access/data-access/access-session.service';
+import {AssignmentView} from '../../access/data-access/access.models';
+import {EntityNamesService} from '../../../shared/labels/entity-names.service';
+import {ModelApi} from '../../models/data-access/model-api.service';
+import {ModelNode, ModelVersion} from '../../models/data-access/model.models';
 
 const DISCLAIMER_NOTICE = 'Este informe apoya la autoevaluación y no constituye acreditación.';
 const EMPTY_CONSOLIDATION = '00000000-0000-0000-0000-000000000000';
+
+interface AggregationRuleOption { readonly id: string; readonly label: string; }
 
 @Component({
   selector: 'sec-report-workflow-page',
@@ -87,12 +94,25 @@ const EMPTY_CONSOLIDATION = '00000000-0000-0000-0000-000000000000';
 
         <form (ngSubmit)="consolidate()" class="sigeac-form-layout"><div class="sigeac-form-grid">
           <h4>Consolidar hallazgos</h4>
-          <p class="muted">La revisión previa es la de la última consolidación; use 0 para el
-            histórico vacío y actualice el valor tras cada registro.</p>
-          <div class="sigeac-form-field"><label for="consolidation-revision">Revisión previa de la cadena</label>
-          <input id="consolidation-revision" type="text" name="expected" [(ngModel)]="expectedConsolidation" required inputmode="numeric" [disabled]="saving()" /></div>
-          <div class="sigeac-form-field"><label for="consolidation-rule">Regla validada <span class="sigeac-optional">Opcional</span></label>
-          <input id="consolidation-rule" type="text" name="rule" [(ngModel)]="aggregationRuleId" [disabled]="saving()" /></div>
+          <p class="muted">La regla de agregación solo se ofrece cuando está validada para el modelo
+            fijado por el proceso. Si no existe, la consolidación se registra sin regla.</p>
+          <div class="sigeac-form-field"><label for="consolidation-rule">Regla de agregación validada <span class="sigeac-optional">Opcional</span></label>
+          <select id="consolidation-rule" name="rule" [(ngModel)]="aggregationRuleId" [disabled]="saving() || rulesLoading()">
+            <option value="">Sin regla de agregación</option>
+            @for (rule of validatedRules(); track rule.id) { <option [value]="rule.id">{{rule.label}}</option> }
+          </select>
+          @if (rulesLoading()) { <p role="status">Consultando reglas validadas del modelo…</p> }
+          @if (rulesError()) { <p role="alert">{{rulesError()}}</p> }
+          @if (!rulesLoading() && !rulesError() && validatedRules().length === 0) {
+            <p>No hay reglas validadas para el modelo del proceso. Puede consolidar sin regla.</p>
+          }</div>
+          <details>
+            <summary>Control de concurrencia de la cadena</summary>
+            <div class="sigeac-form-field"><label for="consolidation-revision">Revisión previa de la cadena</label>
+            <input id="consolidation-revision" type="number" name="expected" min="0" [(ngModel)]="expectedConsolidation" required [disabled]="saving()" />
+            <p>La API exige la revisión de la última consolidación. Use 0 si aún no existe
+              una consolidación; tras registrar una, el valor se actualiza automáticamente.</p></div>
+          </details>
           <div class="sigeac-form-field sigeac-form-wide"><label for="consolidation-reason">Justificación</label>
           <textarea id="consolidation-reason" name="reason" [(ngModel)]="consolidationReason" required minlength="10" maxlength="4000" [disabled]="saving()"></textarea></div>
           <div class="sigeac-form-actions"><button type="submit" [disabled]="saving() || selectedFindings().length === 0 || !consolidationValid()">Consolidar hallazgos</button></div>
@@ -131,16 +151,23 @@ const EMPTY_CONSOLIDATION = '00000000-0000-0000-0000-000000000000';
             <h5>Socializaciones</h5>
             @for (socialization of socializations(); track socialization.id) {
               <p class="muted">{{socialization.occurredAt | date:'medium'}} ·
-                Participantes: {{socialization.participantAssignmentIds.length}} · {{socialization.recordReference}}</p>
+                Participantes: {{participantNames(socialization.participantAssignmentIds)}} · {{socialization.recordReference}}</p>
             } @empty { <p class="muted">Sin socializaciones registradas.</p> }
-            <form (ngSubmit)="socialize()" class="sigeac-form-layout"><div class="sigeac-form-grid sigeac-form-grid--three">
+            <form (ngSubmit)="socialize()" class="sigeac-form-layout"><div class="sigeac-form-grid">
               <div class="sigeac-form-field"><label for="social-occurred">Fecha de la jornada</label>
               <input id="social-occurred" type="datetime-local" name="occurredAt" [(ngModel)]="socializationAt" required [disabled]="saving()" /></div>
-              <div class="sigeac-form-field"><label for="social-assignments">Asignaciones participantes (separadas por coma)</label>
-              <input id="social-assignments" type="text" name="participants" [(ngModel)]="socializationParticipants" required maxlength="500" [disabled]="saving()" /></div>
               <div class="sigeac-form-field"><label for="social-record">Referencia de la evidencia formal</label>
               <input id="social-record" type="text" name="record" [(ngModel)]="socializationRecord" required maxlength="500" [disabled]="saving()" /></div>
-              <div class="sigeac-form-actions"><button type="submit" [disabled]="saving()">Registrar socialización</button></div>
+              <fieldset [disabled]="saving()">
+                <legend>Asignaciones participantes</legend>
+                @for (assignment of participantAssignments(); track assignment.id) {
+                  <label><input type="checkbox" [checked]="participants().includes(assignment.id)"
+                    (change)="toggleParticipant(assignment.id)" [disabled]="saving()" />
+                    {{assignment.roleName || (assignment.roleCode | displayLabel)}} · {{names.career(assignment.careerId)}}</label>
+                } @empty { <p>Su sesión no tiene asignaciones disponibles para registrar participantes.</p> }
+                <p class="muted">Se registran los identificadores internos de las asignaciones seleccionadas.</p>
+              </fieldset>
+              <div class="sigeac-form-actions"><button type="submit" [disabled]="saving() || participants().length === 0">Registrar socialización</button></div>
               </div>
             </form>
             <h5>Observaciones</h5>
@@ -162,13 +189,21 @@ const EMPTY_CONSOLIDATION = '00000000-0000-0000-0000-000000000000';
               <form (ngSubmit)="reply()" class="sigeac-form-layout"><div class="sigeac-form-grid">
                 <h5>Responder observación</h5>
                 <div class="sigeac-form-field"><label for="reply-observation">Observación</label>
-                <select id="reply-observation" name="observation" [(ngModel)]="replyObservationId" [disabled]="saving()">
+                <select id="reply-observation" name="observation" [ngModel]="replyObservationId"
+                  (ngModelChange)="selectReplyObservation($event)" [disabled]="saving()">
+                  <option value="">Seleccione una observación</option>
                   @for (o of observations(); track o.id) {
                     <option [value]="o.id">{{o.sectionReference}} · {{o.text}}</option>
                   }
                 </select></div>
                 <div class="sigeac-form-field"><label for="reply-correction">Versión de corrección <span class="sigeac-optional">Opcional</span></label>
-                <input id="reply-correction" type="text" name="correction" [(ngModel)]="replyCorrectionId" [disabled]="saving()" /></div>
+                <select id="reply-correction" name="correction" [(ngModel)]="replyCorrectionId" [disabled]="saving()">
+                  <option value="">Sin versión de corrección</option>
+                  @for (item of correctionVersions(); track item.id) {
+                    <option [value]="item.id">{{item.data.kind | displayLabel}} · revisión {{item.revision}} · {{item.createdAt | date:'short'}}</option>
+                  }
+                </select>
+                <p>Solo se ofrecen versiones emitidas después de la observación seleccionada.</p></div>
                 <div class="sigeac-form-field sigeac-form-wide"><label for="reply-text">Respuesta oficial</label>
                 <textarea id="reply-text" name="response" [(ngModel)]="replyText" required minlength="10" maxlength="4000" [disabled]="saving()"></textarea></div>
                 <div class="sigeac-form-actions"><button type="submit" [disabled]="saving()">Registrar respuesta</button></div>
@@ -191,11 +226,21 @@ const EMPTY_CONSOLIDATION = '00000000-0000-0000-0000-000000000000';
               <div class="sigeac-form-field"><label for="decision-value">Decisión</label>
               <select id="decision-value" name="decision" [(ngModel)]="decisionValue" required [disabled]="saving()">
                 <option value="">Seleccione la decisión</option>
-                <option value="APPROVED">APPROVED</option>
-                <option value="RETURNED">RETURNED</option>
+                <option value="APPROVED">{{'APPROVED' | displayLabel}}</option>
+                <option value="RETURNED">{{'RETURNED' | displayLabel}}</option>
               </select></div>
               <div class="sigeac-form-field"><label for="decision-assignment">Asignación de autoridad</label>
-              <input id="decision-assignment" type="text" name="assignment" [(ngModel)]="decisionAssignmentId" required [disabled]="saving()" /></div>
+              <select id="decision-assignment" name="assignment" [(ngModel)]="decisionAssignmentId" required [disabled]="saving()">
+                <option value="">Seleccione su asignación competente</option>
+                @for (assignment of decisionAssignments(); track assignment.id) {
+                  <option [value]="assignment.id">{{assignment.roleName || (assignment.roleCode | displayLabel)}} · {{names.career(assignment.careerId)}}</option>
+                }
+              </select>
+              @if (decisionAssignments().length === 0) {
+                <p>Su sesión no registra asignaciones para la carrera de este proceso.</p>
+              } @else {
+                <p>Solo se listan asignaciones de su propia sesión; la competencia se verifica en el servidor.</p>
+              }</div>
               <div class="sigeac-form-field"><label for="decision-legal">Base legal</label>
               <input id="decision-legal" type="text" name="legal" [(ngModel)]="decisionLegalBasis" required maxlength="4000" [disabled]="saving()" /></div>
               <div class="sigeac-form-field"><label for="decision-document">Referencia documental</label>
@@ -217,9 +262,14 @@ export class ReportWorkflowPage implements OnInit, OnDestroy {
   readonly contextMessage = signal('');
   private readonly api = inject(ReportApi);
   private readonly processApi = inject(ProcessApi);
+  private readonly modelApi = inject(ModelApi);
+  readonly names = inject(EntityNamesService);
+  readonly session = inject(AccessSessionService);
   private request?: Subscription;
   private listing?: Subscription;
+  private rulesRequest?: Subscription;
   private consolidationMemory = '';
+  readonly ownAssignments = computed<readonly AssignmentView[]>(() => this.session.identity()?.assignments ?? []);
 
   readonly processes = signal<readonly ProcessView[]>([]);
   readonly findings = signal<readonly Finding[]>([]);
@@ -237,6 +287,10 @@ export class ReportWorkflowPage implements OnInit, OnDestroy {
   readonly selectedFindings = signal<string[]>([]);
   readonly findingSupports = signal<string[]>([]);
   readonly consolidationId = signal('');
+  readonly validatedRules = signal<readonly AggregationRuleOption[]>([]);
+  readonly rulesLoading = signal(false);
+  readonly rulesError = signal('');
+  readonly participants = signal<string[]>([]);
 
   processId = '';
   notice = DISCLAIMER_NOTICE;
@@ -250,7 +304,6 @@ export class ReportWorkflowPage implements OnInit, OnDestroy {
   issueContent = '';
   finalContent = '';
   socializationAt = '';
-  socializationParticipants = '';
   socializationRecord = '';
   observationSection = '';
   observationText = '';
@@ -270,7 +323,7 @@ export class ReportWorkflowPage implements OnInit, OnDestroy {
     });
   }
 
-  ngOnDestroy(): void { this.request?.unsubscribe(); this.listing?.unsubscribe(); }
+  ngOnDestroy(): void { this.request?.unsubscribe(); this.listing?.unsubscribe(); this.rulesRequest?.unsubscribe(); }
 
   typeLabel(finding: Finding): string {
     return displayLabel(finding.data.type);
@@ -282,19 +335,25 @@ export class ReportWorkflowPage implements OnInit, OnDestroy {
 
   selectProcess(id: string): void {
     this.request?.unsubscribe();
+    this.rulesRequest?.unsubscribe();
     this.processId = id;
     this.consolidationMemory = '';
     this.consolidationId.set('');
     this.expectedConsolidation = '0';
+    this.aggregationRuleId = '';
     this.selectedFindings.set([]);
     this.findingSupports.set([]);
+    this.participants.set([]);
+    this.validatedRules.set([]);
+    this.rulesLoading.set(false);
+    this.rulesError.set('');
     this.detail.set(null);
     this.contextMessage.set('');
     this.socializations.set([]);
     this.observations.set([]);
     this.replies.set([]);
     this.decisions.set([]);
-    if (id) this.reload();
+    if (id) { this.loadRules(); this.reload(); }
   }
 
   toggleFinding(id: string): void {
@@ -304,6 +363,61 @@ export class ReportWorkflowPage implements OnInit, OnDestroy {
   toggleSupport(id: string): void {
     const current = this.findingSupports();
     this.findingSupports.set(current.includes(id) ? current.filter(v => v !== id) : [...current, id]);
+  }
+
+  toggleParticipant(id: string): void {
+    const current = this.participants();
+    this.participants.set(current.includes(id) ? current.filter(v => v !== id) : [...current, id]);
+  }
+
+  participantNames(ids: readonly string[]): string {
+    return ids.map(id => this.names.assignment(id)).join('; ');
+  }
+
+  participantAssignments(): readonly AssignmentView[] {
+    return this.assignmentsForProcess();
+  }
+
+  decisionAssignments(): readonly AssignmentView[] {
+    return this.assignmentsForProcess();
+  }
+
+  selectReplyObservation(id: string): void {
+    this.replyObservationId = id;
+    this.replyCorrectionId = '';
+  }
+
+  correctionVersions(): readonly ReportVersion[] {
+    const observation = this.observations().find(item => item.id === this.replyObservationId);
+    if (!observation) return this.versions();
+    return this.versions().filter(item => !item.createdAt || new Date(item.createdAt) >= new Date(observation.createdAt));
+  }
+
+  private assignmentsForProcess(): readonly AssignmentView[] {
+    const process = this.processes().find(item => item.id === this.processId);
+    if (!process) return this.ownAssignments();
+    return this.ownAssignments().filter(assignment => assignment.careerId === process.careerId
+      && (!assignment.processId || assignment.processId === process.id));
+  }
+
+  private loadRules(): void {
+    const process = this.processes().find(item => item.id === this.processId);
+    if (!process?.modelVersionId) {
+      this.rulesError.set('El proceso no tiene una versión de modelo asociada; consolide sin regla.');
+      return;
+    }
+    this.rulesLoading.set(true);
+    this.rulesRequest = this.modelApi.configuredVersion(process.modelVersionId).subscribe({
+      next: version => {
+        this.validatedRules.set(aggregationRuleOptions(version));
+        this.rulesLoading.set(false);
+      },
+      error: () => {
+        this.rulesLoading.set(false);
+        this.validatedRules.set([]);
+        this.rulesError.set('No se pudieron consultar las reglas validadas; puede consolidar sin regla.');
+      }
+    });
   }
 
   findingValid(): boolean {
@@ -366,7 +480,7 @@ export class ReportWorkflowPage implements OnInit, OnDestroy {
   }
 
   socialize(): void {
-    const participants = this.socializationParticipants.split(',').map(v => v.trim()).filter(v => v.length > 0);
+    const participants = this.participants();
     if (participants.length < 1 || !this.socializationRecord.trim() || !this.socializationAt || this.saving()) return;
     this.run(this.api.socialize(this.selectedId(), this.selectedRevision(), {
       occurredAt: new Date(this.socializationAt).toISOString(),
@@ -465,4 +579,18 @@ export class ReportWorkflowPage implements OnInit, OnDestroy {
     this.saving.set(false); this.loading.set(false);
     this.error.set(userErrorMessage(error, 'No se pudo completar la operación del ciclo del informe. Recargue antes de continuar.'));
   }
+}
+
+function aggregationRuleOptions(version: ModelVersion): readonly AggregationRuleOption[] {
+  const nodes = flattenNodes(version.criteria ?? []);
+  return (version.configuration?.rules ?? []).flatMap(rule => {
+    if (rule.status !== 'VALIDATED' || !rule.id) return [];
+    const indicator = nodes.find(node => node.id === rule.indicatorNodeId);
+    const reference = indicator ? `${indicator.code} · ${indicator.name}` : 'Indicador del modelo';
+    return [{id: rule.id, label: `${reference} · ${displayLabel(rule.ruleType)} · ${rule.methodDefinition}`}];
+  });
+}
+
+function flattenNodes(nodes: readonly ModelNode[]): readonly ModelNode[] {
+  return nodes.flatMap(node => [node, ...flattenNodes(node.children)]);
 }

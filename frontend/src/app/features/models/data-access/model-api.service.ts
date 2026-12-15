@@ -8,6 +8,7 @@ import {Injectable,inject} from '@angular/core';import {Observable} from 'rxjs';
  createVersion(modelId:string,draft:VersionDraft):Observable<ModelVersion>{return this.api.post(`models/${modelId}/versions`,draft)}
  createConfiguredVersion(modelId:string,draft:ConfiguredVersionDraft):Observable<ModelVersion>{return this.api.post(`models/${modelId}/versions/configured`,draft)}
  version(id:string):Observable<ModelVersion>{return this.api.get(`model-versions/${id}`)}
+ configuredVersion(id:string):Observable<ModelVersion>{return this.api.get(`model-versions/${id}/configured`)}
  replace(id:string,revision:number,draft:VersionDraft):Observable<ModelVersion>{return this.api.put(`model-versions/${id}`,draft,{'If-Match':`"${revision}"`})}
  replaceConfigured(id:string,revision:number,draft:ConfiguredVersionDraft):Observable<ModelVersion>{return this.api.put(`model-versions/${id}/configured`,draft,{'If-Match':`"${revision}"`})}
  publish(id:string,revision:number,approverId:string):Observable<ModelVersion>{return this.api.post(`model-versions/${id}/publish`,{approverId},{'If-Match':`"${revision}"`})}
