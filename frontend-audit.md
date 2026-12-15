@@ -1013,3 +1013,52 @@ del caso de uso real, sin modificar su implementación.
 **Límites:** pruebas unitarias/de controlador con datos sintéticos; no se
 ejecutó navegador, lint, build de producción ni despliegue. No se declara
 verificación end-to-end con servidor vivo. No se modifica ni cierra una issue.
+
+## Anexo I. Issue #10 / H02 — consulta filtrable y paginada de auditoría
+
+Revalidación el 2026-12-15 sobre HEAD `127cf31e` (H01). La referencia estática
+del 2026-12-08 sobre `8431b2a` y cambios locales, anterior a `5f993a4`, no se
+asume vigente: la página actual ya usaba `AccessApi.searchAudit`, consultaba
+eventos reales y conectaba el filtro por versión. Persistían la página fija
+en cero y el mensaje de ausencia de eventos incluso tras un fallo HTTP.
+
+### Contrato y alcance conservados
+
+- `AccessApi.searchAudit` llama a `GET /api/v1/audit-events` con `objectType`,
+  `objectId` opcional, `page` y `size`; devuelve `PageView<AuditEventView>` con
+  `items`, `page`, `size` y `total`. H02 mantiene `EVIDENCE_VERSION` y tamaño 50.
+- `AccessAuditController` aplica límites de paginación y exige sesión;
+  `IdentityAdministrationService.auditCareerIds` exige `ACCESS_READ_AUDIT`
+  y obtiene las carreras autorizadas para la consulta y el conteo.
+- Se conservan `roleGuard` (administrador funcional/coordinador), la tabla
+  `AuditEventsTableComponent`, los textos base y las clases aprobadas.
+  No se modifican CSS, DTO, servicios compartidos, backend ni permisos.
+
+### Corrección y aceptación
+
+`evidence-audit.page.ts` completa Anterior/Siguiente y el total de páginas
+usando los metadatos del servidor. El filtro se aplica mediante formulario
+(también envío con teclado); cada búsqueda empieza en cero. La paginación y
+el reintento usan el filtro aplicado, no cambios aún sin enviar en el campo.
+
+Carga, error, indisponibilidad y vacío tienen ramas excluyentes. Solo una
+respuesta satisfactoria sin elementos produce el mensaje de ausencia. Red
+caída y HTTP 404/501/502/503/504 muestran indisponibilidad; otros fallos usan
+el mensaje seguro existente, incluidos problemas de sesión/permisos. Ambos
+fallos permiten reintentar sin cambiar página ni filtro. Se limpian resultados
+anteriores y se cancelan consultas reemplazadas o pendientes al salir.
+
+`evidence-audit.page.spec.ts` usa `AccessApi` y `ApiClient` reales junto con
+`HttpTestingController`, sin servidor vivo. Verifica endpoint, método GET,
+parámetros y fixtures con/sin eventos; formulario, filtrado y paginación;
+respuestas pendientes, errores, indisponibilidad, permisos, reintento y
+cancelación. No se sustituye un fallo por una colección vacía.
+
+### Validación ejecutada y límites
+
+- Suite H02 inicial: `npm test -- --include=src/app/features/evidence/pages/evidence-audit.page.spec.ts`:
+  **20 pruebas PASS**. Después se añadió el caso de reintento de página filtrada.
+- Regresión final: `npm test -- --include=src/app/features/evidence/**/*.spec.ts --include=src/app/features/reviews/pages/document-review-inbox.page.spec.ts --include=src/app/features/models/pages/model-editor.page.spec.ts --include=src/app/features/processes/pages/process-create.page.spec.ts --include=src/app/features/models/ui/publication-panel.component.spec.ts --include=src/app/shared/ui/audit-events-table.component.spec.ts`:
+  **11 suites, 77 pruebas PASS**, salida 0, incluida la prueba adicional H02.
+- Sin navegador, lint, build de producción ni despliegue. No se declara
+  validación end-to-end contra backend vivo ni se cierra la issue en GitHub.

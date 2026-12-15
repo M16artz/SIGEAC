@@ -5,6 +5,23 @@ quickstart/restauración ejecutados. Las tablas históricas conservan el alcance
 de sus fechas; la matriz de cierre al final registra la verificación actual.
 T111 sigue pendiente de aprobación humana.
 
+## Corrección frontend #10 / H02 — 2026-12-15
+
+Revalidación sobre `127cf31e`: la consulta y el filtro por versión ya existían,
+pero la página estaba fija en la primera página y mostraba vacío tras fallos.
+Se completa únicamente `evidence-audit.page.ts` usando el servicio y la tabla
+compartida existentes, sin rediseño ni cambios de permisos o contratos.
+
+| Criterio / trazabilidad | Implementación | Pruebas |
+|---|---|---|
+| P16: eventos reales con/sin resultados | `AccessApi.searchAudit`: GET `/audit-events`, `objectType=EVIDENCE_VERSION`, versión opcional. | `evidence-audit.page.spec.ts` usa los servicios reales con `HttpTestingController`: fixtures con eventos y vacíos, sin respuestas fijas en la pantalla. |
+| Filtro y paginación | Formulario de consulta; Anterior/Siguiente con página, tamaño 50 y total del servidor. Nueva búsqueda vuelve a cero; paginar/reintentar conserva el filtro aplicado. | Verificación de URL y parámetros HTTP, envío del formulario, filtro con espacios, limpieza, límites y ambas direcciones. |
+| Carga/error/vacío/indisponibilidad | Ramas excluyentes; error no se interpreta como cero eventos. Indisponibilidad de red/servicio con reintento. | Respuestas pendientes, 400/500, 0/404/501/502/503/504, problemas estructurados 401/403/503, reintento, limpieza de resultados obsoletos y cancelación al consultar o salir. |
+
+**Verificación:** regresión de evidencias, H04 y tabla compartida: **77 pruebas
+PASS en 11 suites**. No se ejecutó navegador, lint, build de producción ni
+despliegue. Detalle en `frontend-audit.md`, anexo I.
+
 ## Corrección frontend H01 — 2026-12-15
 
 Revalidación sobre `5ccd5fff`: el historial ya consultaba la API y tenía
