@@ -2,10 +2,14 @@
 @use './app/shared/styles/table-layout';
 
 :root {
-  /* Reutiliza la marca y los neutros ya presentes en SIGEAC. */
+  /* Reutiliza la marca y los neutros ya presentes en SIGEAC.
+     Decisiones compartidas (H07): colores/radios/sombras semánticos se centralizan aquí;
+     las vistas consumen estos tokens/variantes existentes sin alterar la identidad visual. */
   --sigeac-text-muted: #526173;
   --sigeac-control-border: #64748b;
   --sigeac-divider: #e5edf6;
+  --sigeac-surface-shadow: 0 22px 50px -34px rgba(8, 72, 120, 0.32),
+    0 8px 20px -16px rgba(8, 72, 120, 0.14);
   /* Jerarquía tomada de Catálogo de carreras; sin sustituir las fuentes de marca. */
   --sigeac-heading-font: var(--font-display);
   --sigeac-heading-weight: 800;
@@ -204,12 +208,10 @@ body {
    ============================================================ */
 
 .sigeac-card {
-  border: 1px solid #e5edf6;
+  border: 1px solid var(--sigeac-divider);
   border-radius: 1.25rem;
   background: #fff;
-  box-shadow:
-    0 22px 50px -34px rgba(8, 72, 120, 0.32),
-    0 8px 20px -16px rgba(8, 72, 120, 0.14);
+  box-shadow: var(--sigeac-surface-shadow);
 }
 
 .sigeac-badge {
