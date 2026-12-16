@@ -6,7 +6,7 @@ sec-career-catalog { display: block; }
 
   .careers-hero-title {
     margin: 1.25rem 0 0;
-    color: #084878;
+    color: var(--color-institutional-blue);
     font-family: var(--sigeac-heading-font);
     font-size: clamp(1.75rem, 3vw, 2.5rem);
     font-weight: var(--sigeac-heading-weight);
@@ -21,7 +21,7 @@ sec-career-catalog { display: block; }
   }
   .careers-stat-value {
     margin-top: .125rem;
-    color: #084878;
+    color: var(--color-institutional-blue);
     font-family: var(--font-display);
     font-size: 1.75rem;
     font-weight: 800;
@@ -29,7 +29,7 @@ sec-career-catalog { display: block; }
   }
   .careers-section-title {
     margin: 0;
-    color: #084878;
+    color: var(--color-institutional-blue);
     font-family: var(--sigeac-heading-font);
     font-size: 1.05rem;
     font-weight: var(--sigeac-subheading-weight);
@@ -37,11 +37,11 @@ sec-career-catalog { display: block; }
   }
   .careers-section-copy {
     margin: .25rem 0 0;
-    color: #526173;
+    color: var(--sigeac-text-muted);
     font-size: .875rem;
     line-height: 1.5;
   }
-  .careers-id { display: block; overflow-wrap: anywhere; color: #526173; font-size: .8125rem; line-height: 1.5; }
+  .careers-id { display: block; overflow-wrap: anywhere; color: var(--sigeac-text-muted); font-size: .8125rem; line-height: 1.5; }
   .careers-date { white-space: nowrap; color: #334155; font-size: .875rem; }
   .careers-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 }
