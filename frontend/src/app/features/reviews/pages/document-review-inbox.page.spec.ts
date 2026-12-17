@@ -8,7 +8,7 @@ import {REVIEW_ROUTES} from '../reviews.routes';
 import {ReviewApi} from '../data-access/review-api.service';
 import {ProcessApi} from '../../processes/data-access/process-api.service';
 import {DocumentReviewInboxPage} from './document-review-inbox.page';
-import {ReviewDecisionView} from '../data-access/review.models';
+import {ReviewDecisionView, ReviewInboxEntry} from '../data-access/review.models';
 
 describe('DocumentReviewInboxPage', () => {
   const api = {history: vi.fn(), inbox: vi.fn(), decide: vi.fn()};
@@ -27,26 +27,28 @@ describe('DocumentReviewInboxPage', () => {
     coveredRequiredSourceIds: ['00000000-0000-0000-0000-000000000601', '00000000-0000-0000-0000-000000000602']
   };
 
+  const savedDecision: ReviewDecisionView = {
+    id: '00000000-0000-0000-0000-000000000c01',
+    versionId: entry.versionId,
+    decision: 'OBSERVED',
+    justification: 'Revisión documental observada con fundamento.',
+    reviewerId: '00000000-0000-0000-0000-000000000c21',
+    reviewedAt: '2026-10-23T12:00:00Z',
+    selfReviewException: false,
+    exceptionReason: null,
+    predecessorId: null,
+    successorVersionId: null,
+    revision: 0,
+    outcomes: []
+  };
+
   beforeEach(() => {
     api.history.mockReset();
     api.history.mockReturnValue(of([]));
     api.inbox.mockReset();
     api.inbox.mockReturnValue(of([]));
     api.decide.mockReset();
-    api.decide.mockReturnValue(of({
-      id: '00000000-0000-0000-0000-000000000c01',
-      versionId: entry.versionId,
-      decision: 'OBSERVED',
-      justification: 'Revisión documental observada con fundamento.',
-      reviewerId: '00000000-0000-0000-0000-000000000c21',
-      reviewedAt: '2026-10-23T12:00:00Z',
-      selfReviewException: false,
-      exceptionReason: null,
-      predecessorId: null,
-      successorVersionId: null,
-      revision: 0,
-      outcomes: []
-    }));
+    api.decide.mockReturnValue(of(savedDecision));
     processes.list.mockReset();
     processes.list.mockReturnValue(of([]));
     TestBed.configureTestingModule({
@@ -90,6 +92,75 @@ describe('DocumentReviewInboxPage', () => {
     (element.querySelector('button[type="button"]') as HTMLButtonElement)?.click();
     fixture.detectChanges();
     expect(element.querySelectorAll('select').length).toBe(3);
+  });
+
+  it('renders only the current inbox when responses arrive in reverse order', () => {
+    const previous = new Subject<readonly ReviewInboxEntry[]>();
+    const current = new Subject<readonly ReviewInboxEntry[]>();
+    api.inbox.mockReturnValueOnce(previous).mockReturnValueOnce(current);
+    const fixture = TestBed.createComponent(DocumentReviewInboxPage);
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+    component.selectProcess(entry.processId);
+    component.selectProcess('current');
+
+    current.next([{...entry, processId: 'current', title: 'Remisión vigente'}]);
+    current.complete();
+    previous.next([entry]);
+    previous.complete();
+    fixture.detectChanges();
+
+    const element = fixture.nativeElement as HTMLElement;
+    expect([...element.querySelectorAll<HTMLTableRowElement>('tbody tr')].map(row => row.cells[0].textContent?.trim()))
+      .toEqual(['Remisión vigente']);
+  });
+
+  it.each(['response', 'error'])('ignores a late history %s while loading the current inbox', outcome => {
+    const previousHistory = new Subject<readonly ReviewDecisionView[]>();
+    const currentInbox = new Subject<readonly ReviewInboxEntry[]>();
+    api.history.mockReturnValueOnce(previousHistory);
+    api.inbox.mockReturnValueOnce(currentInbox);
+    const fixture = TestBed.createComponent(DocumentReviewInboxPage);
+    fixture.componentRef.setInput('processId', entry.processId);
+    fixture.detectChanges();
+    fixture.componentInstance.evaluate(entry);
+    fixture.componentRef.setInput('processId', 'current');
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+
+    if (outcome === 'error') previousHistory.error(new Error('Historial anterior'));
+    else {
+      previousHistory.next([]);
+      previousHistory.complete();
+    }
+    expect(component.selected()).toBeNull();
+    expect(api.inbox.mock.calls).toEqual([['current']]);
+    expect(component.loading()).toBe(true);
+    expect(component.error()).toBeNull();
+    currentInbox.error(new Error('Bandeja vigente'));
+    expect(component.loading()).toBe(false);
+    expect(component.error()).toBe('No fue posible consultar la bandeja del revisor.');
+  });
+
+  it('keeps the current decision form open when a previous process finishes saving', () => {
+    const pending = new Subject<ReviewDecisionView>();
+    api.decide.mockReturnValueOnce(pending);
+    const fixture = TestBed.createComponent(DocumentReviewInboxPage);
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+    component.selectProcess(entry.processId);
+    component.evaluate(entry);
+    component.justification.set('Fundamento documental conservado');
+    component.record();
+    const current = {...entry, versionId: 'current-version', processId: 'current'};
+    component.selectProcess(current.processId);
+    component.evaluate(current);
+
+    pending.next(savedDecision);
+    pending.complete();
+
+    expect(component.selected()).toBe(current);
+    expect(api.history.mock.calls).toEqual([[entry.processId], [current.processId]]);
   });
 
   for (const outcome of ['success', 'error'] as const) {

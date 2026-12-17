@@ -1,4 +1,5 @@
-import {ChangeDetectionStrategy, Component, Input, OnChanges, OnInit, SimpleChanges, inject, signal} from '@angular/core';
+import {ChangeDetectionStrategy, Component, DestroyRef, Input, OnChanges, OnInit, SimpleChanges, inject, signal} from '@angular/core';
+import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {NotificationService} from '../../../shared/notifications/notification.service';
 import {DatePipe} from '@angular/common';
 import {FormsModule} from '@angular/forms';
@@ -12,7 +13,7 @@ import {
 import {DisplayLabelPipe} from '../../../shared/labels/display-label.pipe';
 import {EvidenceReferenceComponent} from '../../../shared/labels/evidence-reference.component';
 import {RouterLink} from '@angular/router';
-import {finalize} from 'rxjs';
+import {Subscription, finalize, switchMap} from 'rxjs';
 
 const OUTCOME_OPTIONS: ReviewOutcomeCommand['outcome'][] = ['ACCEPTED', 'OBSERVED', 'REJECTED'];
 
@@ -34,7 +35,7 @@ interface CoverageOutcomeDraft {
       <h2>Revisión documental</h2>
       <p>Revise las evidencias remitidas y consulte las decisiones por cobertura.</p>
     </header>
-    <section class="sigeac-page-body">
+    <section class="sigeac-page-body" [attr.aria-busy]="loading()">
       <label for="review-process">Proceso</label>
       <select id="review-process" [ngModel]="processId" (ngModelChange)="selectProcess($event)">
         <option value="">Seleccione un proceso</option>
@@ -43,7 +44,7 @@ interface CoverageOutcomeDraft {
         }
       </select>
 
-      @if (error()) { <p role="alert">{{error()}}</p> }
+      @if (error() ?? processesError(); as message) { <p role="alert">{{message}}</p> }
       @if (!processId) {
         <p role="status">Seleccione un proceso para revisar sus evidencias remitidas.</p>
       } @else if (!loading() && entries().length === 0) {
@@ -165,6 +166,9 @@ export class DocumentReviewInboxPage implements OnInit, OnChanges {
   @Input() processId = '';
   private readonly api = inject(ReviewApi);
   private readonly processApi = inject(ProcessApi);
+  private readonly destroyRef = inject(DestroyRef);
+  private listRequest?: Subscription;
+  private selectionChanged = false;
   readonly processes = signal<readonly ProcessView[]>([]);
   readonly entries = signal<readonly ReviewInboxEntry[]>([]);
   readonly decisions = signal<readonly ReviewDecisionView[]>([]);
@@ -176,26 +180,31 @@ export class DocumentReviewInboxPage implements OnInit, OnChanges {
   readonly deciding = signal(false);
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
+  readonly processesError = signal<string | null>(null);
   readonly decisionError = signal<string | null>(null);
   readonly outcomeOptions = OUTCOME_OPTIONS;
 
   ngOnInit(): void {
-    this.processApi.list().subscribe({
+    this.processApi.list().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: processes => {
         this.processes.set(processes);
+        if (this.selectionChanged) return;
         if (!this.processId && processes.length === 1) this.processId = processes[0].id;
         this.load();
       },
-      error: () => this.error.set('No fue posible consultar los procesos.')
+      error: () => this.processesError.set('No fue posible consultar los procesos.')
     });
   }
 
   ngOnChanges(changes: SimpleChanges): void {
-    if (!changes['processId']?.firstChange) this.load();
+    const change = changes['processId'];
+    if (change && !change.firstChange) this.selectProcess(this.processId);
   }
 
   selectProcess(processId: string): void {
+    this.selectionChanged = true;
     this.processId = processId;
+    this.cancel();
     this.entries.set([]);
     this.decisions.set([]);
     this.load();
@@ -217,6 +226,7 @@ export class DocumentReviewInboxPage implements OnInit, OnChanges {
   cancel(): void {
     this.selected.set(null);
     this.drafts.set([]);
+    this.decisionError.set(null);
   }
 
   setOutcome(draft: CoverageOutcomeDraft, outcome: ReviewOutcomeCommand['outcome']): void {
@@ -231,6 +241,7 @@ export class DocumentReviewInboxPage implements OnInit, OnChanges {
     if (this.deciding()) return;
     const entry = this.selected();
     if (!entry) return;
+    const processId = this.processId;
     if (this.justification().trim().length < 10) {
       this.decisionError.set('La justificación global requiere al menos 10 caracteres con fundamento.');
       return;
@@ -258,7 +269,8 @@ export class DocumentReviewInboxPage implements OnInit, OnChanges {
     }, '"0"').pipe(finalize(() => this.deciding.set(false))).subscribe({
       next: () => {
         this.notifications.success('Decisión registrada', 'La revisión documental se guardó con sus fundamentos.');
-        this.cancel();
+        if (this.processId !== processId) return;
+        if (this.selected() === entry) this.cancel();
         this.load();
       },
       error: () => {
@@ -268,27 +280,23 @@ export class DocumentReviewInboxPage implements OnInit, OnChanges {
   }
 
   private load(): void {
-    if (!this.processId) return;
-    this.loading.set(true);
+    this.listRequest?.unsubscribe();
+    const processId = this.processId;
     this.error.set(null);
-    this.api.history(this.processId).subscribe({
-      next: decisions => {
+    this.loading.set(Boolean(processId));
+    if (!processId) return;
+    let errorMessage = 'No fue posible consultar el historial de decisiones.';
+    this.listRequest = this.api.history(processId).pipe(
+      switchMap(decisions => {
         this.decisions.set(decisions);
-        this.api.inbox(this.processId).subscribe({
-          next: entries => {
-            this.entries.set(entries);
-            this.loading.set(false);
-          },
-          error: () => {
-            this.error.set('No fue posible consultar la bandeja del revisor.');
-            this.loading.set(false);
-          }
-        });
-      },
-      error: () => {
-        this.error.set('No fue posible consultar el historial de decisiones.');
-        this.loading.set(false);
-      }
+        errorMessage = 'No fue posible consultar la bandeja del revisor.';
+        return this.api.inbox(processId);
+      }),
+      takeUntilDestroyed(this.destroyRef),
+      finalize(() => this.loading.set(false))
+    ).subscribe({
+      next: entries => this.entries.set(entries),
+      error: () => this.error.set(errorMessage)
     });
   }
 }

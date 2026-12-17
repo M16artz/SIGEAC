@@ -1,9 +1,12 @@
-import {ChangeDetectionStrategy, Component, signal} from '@angular/core';
+import {HttpErrorResponse} from '@angular/common/http';
+import {ChangeDetectionStrategy, Component, DestroyRef, inject, signal} from '@angular/core';
+import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {FormsModule} from '@angular/forms';
 import {finalize} from 'rxjs';
 import {ModelApi} from '../data-access/model-api.service';
 import {ModelComparison} from '../data-access/model.models';
 import {DisplayLabelPipe} from '../../../shared/labels/display-label.pipe';
+import {userErrorMessage} from '../../../shared/labels/user-error-message';
 
 @Component({
   selector: 'sec-model-compare',
@@ -22,33 +25,35 @@ import {DisplayLabelPipe} from '../../../shared/labels/display-label.pipe';
           <div class="sigeac-form-grid">
             <div class="sigeac-form-field">
               <label for="compare-from">Desde</label>
-              <input id="compare-from" name="compareFrom" [(ngModel)]="from" autocomplete="off">
+              <input id="compare-from" name="compareFrom" [(ngModel)]="from" [readOnly]="loading()" autocomplete="off">
             </div>
             <div class="sigeac-form-field">
               <label for="compare-to">Hasta</label>
-              <input id="compare-to" name="compareTo" [(ngModel)]="to" autocomplete="off">
+              <input id="compare-to" name="compareTo" [(ngModel)]="to" [readOnly]="loading()" autocomplete="off">
             </div>
             <div class="sigeac-form-actions">
               <button type="button" [disabled]="loading()" (click)="compare()">
-                {{ loading() ? 'Comparando…' : 'Comparar' }}
+                {{ loading() ? 'Comparando…' : error() ? 'Reintentar' : 'Comparar' }}
               </button>
             </div>
           </div>
         </div>
-        @if (error()) { <p role="alert">{{error()}}</p> }
-        @if (loading()) {
-          <p role="status">Comparando las versiones seleccionadas…</p>
-        } @else if (!searched()) {
-          <p role="status">Indique las dos versiones y consulte sus diferencias.</p>
-        } @else if (result(); as comparison) {
-          @if (comparison.changes.length === 0) {
-            <p role="status">No se encontraron diferencias entre las versiones seleccionadas.</p>
+        <p role="alert" [class.sr-only]="!error()">{{error()}}</p>
+        @if (!error()) {
+          @if (loading()) {
+            <p>Comparando las versiones seleccionadas…</p>
+          } @else if (changes(); as differences) {
+            @if (differences.length === 0) {
+              <p role="status">No se encontraron diferencias entre las versiones seleccionadas.</p>
+            } @else {
+              <ul>
+                @for (c of differences; track c.key) {
+                  <li>{{c.kind | displayLabel}} · {{c.to?.name ?? c.from?.name ?? 'Denominación no disponible'}}</li>
+                }
+              </ul>
+            }
           } @else {
-            <ul>
-              @for (c of comparison.changes; track c.key) {
-                <li>{{c.kind | displayLabel}} · {{c.to?.name ?? c.from?.name ?? 'Denominación no disponible'}}</li>
-              }
-            </ul>
+            <p role="status">Indique las dos versiones y consulte sus diferencias.</p>
           }
         }
       </section>
@@ -56,21 +61,21 @@ import {DisplayLabelPipe} from '../../../shared/labels/display-label.pipe';
   `
 })
 export class ModelComparePage {
+  private readonly destroyRef = inject(DestroyRef);
   from = '';
   to = '';
-  readonly result = signal<ModelComparison | null>(null);
+  readonly changes = signal<ModelComparison['changes'] | null>(null);
   readonly loading = signal(false);
-  readonly searched = signal(false);
   readonly error = signal('');
 
   constructor(private readonly api: ModelApi) {}
 
   compare(): void {
+    if (this.loading()) return;
     const from = this.from.trim();
     const to = this.to.trim();
     this.error.set('');
-    this.result.set(null);
-    this.searched.set(false);
+    this.changes.set(null);
     if (!from || !to) {
       this.error.set('Indique las dos versiones que desea comparar.');
       return;
@@ -80,12 +85,14 @@ export class ModelComparePage {
       return;
     }
     this.loading.set(true);
-    this.api.compare(from, to).pipe(finalize(() => this.loading.set(false))).subscribe({
-      next: (value) => {
-        this.result.set(value);
-        this.searched.set(true);
-      },
-      error: () => this.error.set('No fue posible comparar las versiones autorizadas.')
+    this.api.compare(from, to).pipe(
+      takeUntilDestroyed(this.destroyRef),
+      finalize(() => this.loading.set(false))
+    ).subscribe({
+      next: value => this.changes.set(value.changes.filter(change => change.kind !== 'UNCHANGED')),
+      error: (failure: unknown) => this.error.set(failure instanceof HttpErrorResponse && failure.status === 0
+        ? 'No se pudo conectar con el servidor. Revise su conexión e intente nuevamente.'
+        : userErrorMessage(failure, 'No fue posible comparar las versiones.'))
     });
   }
 }

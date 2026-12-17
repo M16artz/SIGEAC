@@ -1244,3 +1244,61 @@ anexo es de interfaz en Edge con mocks HTTP, no un recorrido end-to-end de
 dominio. La aceptación manual con lector de pantalla (NVDA/JAWS/VoiceOver)
 sigue pendiente; no se declara conformidad auditiva ni WCAG global. No se cerró
 ni modificó la issue en GitHub.
+
+## Anexo L. Revalidación de H17 en Evidencias y Revisión documental
+
+Revalidación del 2026-12-17 sobre `main` (`068b4934`), con referencia a
+`8431b2ae` y al merge `5f993a49`. En ambas páginas, las suscripciones de
+consultas anteriores seguían activas después de cambiar de proceso. En
+Revisión documental, una respuesta tardía del historial también podía
+iniciar una consulta de bandeja con el proceso que estuviera seleccionado
+en ese momento. Las pruebas previas a la corrección reprodujeron que una
+respuesta tardía sustituía las filas vigentes.
+
+Ambas páginas cancelan la consulta anterior antes de iniciar la siguiente.
+El historial y la bandeja comparten una suscripción y el identificador
+capturado al iniciar la consulta. Al cambiar o limpiar el proceso se vacían
+los datos del contexto anterior y se cierra su formulario de revisión. La
+carga y los errores de las consultas se actualizan desde la suscripción
+vigente. Si una decisión termina de guardarse tras cambiar de proceso, su
+respuesta deja intacto el formulario vigente. Las pruebas usan respuestas
+sintéticas y comprueban concurrencia en el estado del cliente.
+[Listado de evidencias](frontend/src/app/features/evidence/pages/evidence-list.page.ts)
+· [Bandeja de revisión](frontend/src/app/features/reviews/pages/document-review-inbox.page.ts)
+
+En las dos pantallas se entregó primero la respuesta del proceso vigente y
+después la del anterior. El DOM mostró solo las filas vigentes. También se
+comprobó el descarte de errores tardíos, la limpieza de la selección y que
+un historial cancelado no inicia una consulta de bandeja. Pasaron las 285
+pruebas del frontend en 47 archivos y el lint de TypeScript y plantillas.
+
+## Anexo M. Revalidación de H08 en Comparar versiones y Auditoría de modelos
+
+Revalidación del 2026-12-17 sobre `main` (`068b4934`), con referencia a
+`8431b2ae` y al merge `5f993a49`. La auditoría de la rama actual ya usa la
+tabla compartida de eventos, incorporada desde el merge. La tabla muestra
+fecha, actividad y resultado. El botón de cada fila permite consultar el
+elemento afectado, el motivo y los identificadores técnicos.
+
+Las pruebas previas a la corrección reprodujeron que un `500` dejaba visible
+el estado inicial junto al error, que un fallo de conexión tenía el mismo
+mensaje genérico y que Comparar versiones listaba filas `UNCHANGED` como
+resultados de diferencias.
+
+Ambas páginas distinguen el estado inicial, la consulta en curso, la respuesta
+exitosa vacía, el resultado con datos y el error. El botón principal ofrece
+«Reintentar» tras un fallo y conserva los valores introducidos. Un problema de
+conexión ofrece indicaciones específicas. Comparar versiones muestra las
+altas, bajas y modificaciones, y confirma que no hay diferencias cuando la
+respuesta exitosa está vacía o solo contiene filas `UNCHANGED`.
+[Comparar versiones](frontend/src/app/features/models/pages/model-compare.page.ts)
+· [Auditoría de modelos](frontend/src/app/features/models/pages/model-audit.page.ts)
+
+Las pruebas simulan respuestas vacías, `500` y fallos de red con el cliente
+HTTP de pruebas de Angular. Tras cada tipo de fallo se comprueba que el botón
+envía una nueva consulta con los parámetros introducidos y que el resultado
+recuperado sustituye al error. La prueba de auditoría comprueba la etiqueta en
+español del evento y la apertura voluntaria del detalle técnico.
+
+Pasaron las 292 pruebas del frontend en 49 archivos y el lint de TypeScript
+y plantillas. Las comprobaciones de esta issue usaron datos sintéticos.

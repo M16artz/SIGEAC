@@ -1,10 +1,12 @@
-import {ChangeDetectionStrategy, Component, Input, OnChanges, OnInit, SimpleChanges, inject, signal} from '@angular/core';
+import {ChangeDetectionStrategy, Component, DestroyRef, Input, OnChanges, OnInit, SimpleChanges, inject, signal} from '@angular/core';
+import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {FormsModule} from '@angular/forms';
 import {RouterLink} from '@angular/router';
 import {ProcessApi, ProcessView} from '../../processes/data-access/process-api.service';
 import {EvidenceApi} from '../data-access/evidence-api.service';
 import {EvidenceView} from '../data-access/evidence.models';
 import {DisplayLabelPipe} from '../../../shared/labels/display-label.pipe';
+import {Subscription, finalize} from 'rxjs';
 
 @Component({
   selector: 'sec-evidence-list',
@@ -29,7 +31,7 @@ import {DisplayLabelPipe} from '../../../shared/labels/display-label.pipe';
       @if (processId) {
         <a routerLink="new" [queryParams]="{processId}">Nueva evidencia</a>
       }
-      @if (error()) { <p role="alert">{{error()}}</p> }
+      @if (error() ?? processesError(); as message) { <p role="alert">{{message}}</p> }
       @if (loading()) {
         <p role="status">Cargando evidencias del proceso…</p>
       } @else if (!processId) {
@@ -64,45 +66,50 @@ export class EvidenceListPage implements OnInit, OnChanges {
   @Input() processId = '';
   private readonly api = inject(EvidenceApi);
   private readonly processApi = inject(ProcessApi);
+  private readonly destroyRef = inject(DestroyRef);
+  private listRequest?: Subscription;
+  private selectionChanged = false;
   readonly processes = signal<readonly ProcessView[]>([]);
   readonly items = signal<readonly EvidenceView[]>([]);
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
+  readonly processesError = signal<string | null>(null);
 
   ngOnInit(): void {
-    this.processApi.list().subscribe({
+    this.processApi.list().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: processes => {
         this.processes.set(processes);
+        if (this.selectionChanged) return;
         if (!this.processId && processes.length === 1) this.processId = processes[0].id;
         this.load();
       },
-      error: () => this.error.set('No fue posible consultar los procesos.')
+      error: () => this.processesError.set('No fue posible consultar los procesos.')
     });
   }
 
   selectProcess(processId: string): void {
+    this.selectionChanged = true;
     this.processId = processId;
-    this.items.set([]);
     this.load();
   }
 
   ngOnChanges(changes: SimpleChanges): void {
-    if (!changes['processId']?.firstChange) this.load();
+    const change = changes['processId'];
+    if (change && !change.firstChange) this.selectProcess(this.processId);
   }
 
   private load(): void {
-    if (!this.processId) return;
-    this.loading.set(true);
+    this.listRequest?.unsubscribe();
+    this.items.set([]);
     this.error.set(null);
-    this.api.list(this.processId).subscribe({
-      next: page => {
-        this.items.set(page.items);
-        this.loading.set(false);
-      },
-      error: () => {
-        this.error.set('No fue posible consultar las evidencias.');
-        this.loading.set(false);
-      }
+    this.loading.set(Boolean(this.processId));
+    if (!this.processId) return;
+    this.listRequest = this.api.list(this.processId).pipe(
+      takeUntilDestroyed(this.destroyRef),
+      finalize(() => this.loading.set(false))
+    ).subscribe({
+      next: page => this.items.set(page.items),
+      error: () => this.error.set('No fue posible consultar las evidencias.')
     });
   }
 }
