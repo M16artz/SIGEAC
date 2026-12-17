@@ -1,6 +1,6 @@
 import { DOCUMENT } from '@angular/common';
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, HostListener, OnDestroy, ViewChild, computed, inject, signal } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { AccessSessionService } from '../../features/access/data-access/access-session.service';
@@ -79,13 +79,27 @@ export class AppLayoutComponent implements OnDestroy {
 
   readonly mobileOpen = signal(false);
   readonly profileOpen = signal(false);
-  private lastFocused: HTMLElement | null = null;
   private previousOverflow = '';
+  private sidebarHasFocus = false;
 
+  @ViewChild('mainContent') private mainContent?: ElementRef<HTMLElement>;
   @ViewChild('profileTrigger') private profileTrigger?: ElementRef<HTMLButtonElement>;
   @ViewChild('menuTrigger') private menuTrigger?: ElementRef<HTMLButtonElement>;
   @ViewChild('mobileNav') private mobileNav?: ElementRef<HTMLElement>;
   @ViewChild('mobileClose') private mobileClose?: ElementRef<HTMLButtonElement>;
+
+  constructor() {
+    this.router.events.pipe(
+      filter((event): event is NavigationEnd => event instanceof NavigationEnd),
+      takeUntilDestroyed()
+    ).subscribe(() => this.closeMobileForNavigation());
+  }
+
+  @HostListener('document:focusin', ['$event'])
+  onDocumentFocusIn(event: FocusEvent): void {
+    this.sidebarHasFocus = event.target instanceof Node
+      && Boolean(this.mobileNav?.nativeElement.contains(event.target));
+  }
 
   @HostListener('document:click', ['$event'])
   onDocumentClick(event: MouseEvent): void {
@@ -96,6 +110,9 @@ export class AppLayoutComponent implements OnDestroy {
 
   @HostListener('document:keydown', ['$event'])
   onDocumentKeydown(event: KeyboardEvent): void {
+    if (event.defaultPrevented) {
+      return;
+    }
     if (event.key === 'Escape') {
       if (this.mobileOpen()) {
         event.preventDefault();
@@ -112,8 +129,22 @@ export class AppLayoutComponent implements OnDestroy {
 
   @HostListener('window:resize')
   onWindowResize(): void {
-    if (this.mobileOpen() && this.document.defaultView?.innerWidth && this.document.defaultView.innerWidth >= 1024) {
-      this.closeMobile(false);
+    const width = this.document.defaultView?.innerWidth ?? 0;
+    if (!width) {
+      return;
+    }
+    if (width >= 1024) {
+      if (this.mobileOpen()) {
+        this.closeMobile(false);
+      }
+      return;
+    }
+    const active = this.document.activeElement;
+    const focusWasInSidebar = this.sidebarHasFocus
+      || (active instanceof Node && Boolean(this.mobileNav?.nativeElement.contains(active)));
+    if (!this.mobileOpen() && focusWasInSidebar) {
+      this.sidebarHasFocus = false;
+      this.menuTrigger?.nativeElement.focus();
     }
   }
 
@@ -125,7 +156,6 @@ export class AppLayoutComponent implements OnDestroy {
     if (this.mobileOpen()) {
       return;
     }
-    this.lastFocused = this.document.activeElement instanceof HTMLElement ? this.document.activeElement : null;
     this.mobileOpen.set(true);
     this.lockScroll();
     this.changeDetector.detectChanges();
@@ -140,10 +170,21 @@ export class AppLayoutComponent implements OnDestroy {
     this.unlockScroll();
     this.changeDetector.detectChanges();
     if (restoreFocus) {
-      const target = this.lastFocused?.isConnected ? this.lastFocused : this.menuTrigger?.nativeElement;
-      target?.focus();
+      this.menuTrigger?.nativeElement.focus();
     }
-    this.lastFocused = null;
+  }
+
+  closeMobileForNavigation(): void {
+    if (!this.mobileOpen()) {
+      return;
+    }
+    const active = this.document.activeElement;
+    const focusWasInSidebar = active === this.document.body
+      || (active instanceof Node && Boolean(this.mobileNav?.nativeElement.contains(active)));
+    this.closeMobile(false);
+    if (focusWasInSidebar) {
+      this.mainContent?.nativeElement.focus();
+    }
   }
 
   private closeProfile(): void {
@@ -197,7 +238,7 @@ export class AppLayoutComponent implements OnDestroy {
   }
 
   openModule(module: NavModule): void {
-    this.closeMobile(false);
+    this.closeMobileForNavigation();
     this.profileOpen.set(false);
     const target = module.items[0]?.path;
     if (target) {

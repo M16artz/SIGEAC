@@ -23,7 +23,12 @@ async function setup(logoutFails = false) {
     logoutFails ? throwError(() => new Error('Network error')) : of(undefined)
   ) };
   TestBed.configureTestingModule({imports: [AppLayoutComponent], providers: [
-    provideRouter([{path: 'access', component: EmptyPage}, {path: 'access/login', component: EmptyPage}]),
+    provideRouter([
+      {path: 'access/users', component: EmptyPage},
+      {path: 'careers', component: EmptyPage},
+      {path: 'access', component: EmptyPage},
+      {path: 'access/login', component: EmptyPage}
+    ]),
     {provide: AccessSessionService, useValue: session}
   ]});
   const router = TestBed.inject(Router);
@@ -84,13 +89,20 @@ describe('AppLayoutComponent profile', () => {
     const {fixture} = await setup();
     const root = fixture.nativeElement as HTMLElement;
     const trigger = root.querySelector('[aria-controls="app-sidebar"]') as HTMLButtonElement;
+    const sidebar = root.querySelector('#app-sidebar') as HTMLElement;
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(trigger.getAttribute('aria-label')).toBe('Abrir navegación de módulos');
+    expect(sidebar.classList.contains('app-sidebar--open')).toBe(false);
+    expect(Array.from(root.querySelectorAll<HTMLButtonElement>('button[aria-label="Cerrar navegación"]'))
+      .some((button) => !button.closest('#app-sidebar'))).toBe(false);
     trigger.focus();
     trigger.click(); fixture.detectChanges();
 
     const main = root.querySelector('#main-content') as HTMLElement;
-    const sidebar = root.querySelector('#app-sidebar') as HTMLElement;
     const close = root.querySelector('#app-sidebar [aria-label="Cerrar navegación"]') as HTMLButtonElement;
     expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    expect(trigger.getAttribute('aria-label')).toBe('Cerrar navegación de módulos');
+    expect(sidebar.classList.contains('app-sidebar--open')).toBe(true);
     expect(main.hasAttribute('inert')).toBe(true);
     expect(document.documentElement.style.overflow).toBe('hidden');
     expect(document.activeElement).toBe(close);
@@ -108,9 +120,150 @@ describe('AppLayoutComponent profile', () => {
     document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
     fixture.detectChanges();
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(trigger.getAttribute('aria-label')).toBe('Abrir navegación de módulos');
+    expect(sidebar.classList.contains('app-sidebar--open')).toBe(false);
     expect(main.hasAttribute('inert')).toBe(false);
     expect(document.documentElement.style.overflow).toBe('');
     expect(document.activeElement).toBe(trigger);
+  });
+
+  it('closes the mobile navigation from the close button and the backdrop, restoring trigger focus', async () => {
+    const {fixture} = await setup();
+    const root = fixture.nativeElement as HTMLElement;
+    const trigger = root.querySelector('[aria-controls="app-sidebar"]') as HTMLButtonElement;
+    trigger.focus(); trigger.click(); fixture.detectChanges();
+    (root.querySelector('#app-sidebar [aria-label="Cerrar navegación"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(trigger);
+
+    trigger.click(); fixture.detectChanges();
+    const backdrop = Array.from(root.querySelectorAll<HTMLButtonElement>('button[aria-label="Cerrar navegación"]'))
+      .find((button) => !button.closest('#app-sidebar'));
+    expect(backdrop).toBeTruthy();
+    backdrop?.click(); fixture.detectChanges();
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it('closes the mobile navigation on submenu activation and focuses main content', async () => {
+    const {fixture, router} = await setup();
+    const root = fixture.nativeElement as HTMLElement;
+    const trigger = root.querySelector('[aria-controls="app-sidebar"]') as HTMLButtonElement;
+    const main = root.querySelector('#main-content') as HTMLElement;
+    trigger.focus(); trigger.click(); fixture.detectChanges();
+    const link = root.querySelector('#app-sidebar a[href="/access/users"]') as HTMLAnchorElement;
+    link.focus(); link.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(router.url).toBe('/access/users');
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(main.hasAttribute('inert')).toBe(false);
+    expect(document.activeElement).toBe(main);
+  });
+
+  it('closes the mobile navigation when the current submenu link is activated again', async () => {
+    const {fixture, router} = await setup();
+    const root = fixture.nativeElement as HTMLElement;
+    const trigger = root.querySelector('[aria-controls="app-sidebar"]') as HTMLButtonElement;
+    const main = root.querySelector('#main-content') as HTMLElement;
+    trigger.focus(); trigger.click(); fixture.detectChanges();
+    const link = root.querySelector('#app-sidebar a[href="/access"]') as HTMLAnchorElement;
+    link.focus(); link.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(router.url).toBe('/access');
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(main);
+  });
+
+  it('closes the mobile navigation on module activation and focuses main content', async () => {
+    const {fixture, router} = await setup();
+    const root = fixture.nativeElement as HTMLElement;
+    const trigger = root.querySelector('[aria-controls="app-sidebar"]') as HTMLButtonElement;
+    const main = root.querySelector('#main-content') as HTMLElement;
+    trigger.focus(); trigger.click(); fixture.detectChanges();
+    const moduleButton = root.querySelector('#app-sidebar .module-rail button[aria-label="Carreras"]') as HTMLButtonElement;
+    moduleButton.focus(); moduleButton.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(router.url).toBe('/careers');
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(main);
+  });
+
+  it('closes the mobile navigation when navigation completes programmatically and focuses main content', async () => {
+    const {fixture, router} = await setup();
+    const root = fixture.nativeElement as HTMLElement;
+    const trigger = root.querySelector('[aria-controls="app-sidebar"]') as HTMLButtonElement;
+    const main = root.querySelector('#main-content') as HTMLElement;
+    trigger.focus(); trigger.click(); fixture.detectChanges();
+    await router.navigateByUrl('/access/users');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(main.hasAttribute('inert')).toBe(false);
+    expect(document.activeElement).toBe(main);
+  });
+
+  it('closes on completed navigation without stealing focus already placed outside the sidebar', async () => {
+    const {fixture, router} = await setup();
+    const root = fixture.nativeElement as HTMLElement;
+    const trigger = root.querySelector('[aria-controls="app-sidebar"]') as HTMLButtonElement;
+    trigger.focus(); trigger.click(); fixture.detectChanges();
+    const destination = document.createElement('button');
+    document.body.appendChild(destination);
+    try {
+      destination.focus();
+      await router.navigateByUrl('/access/users');
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(trigger.getAttribute('aria-expanded')).toBe('false');
+      expect(document.activeElement).toBe(destination);
+    } finally {
+      destination.remove();
+    }
+  });
+
+  it('ignores Escape already handled by a higher-priority dialog while the mobile navigation is open', async () => {
+    const {fixture} = await setup();
+    const root = fixture.nativeElement as HTMLElement;
+    const trigger = root.querySelector('[aria-controls="app-sidebar"]') as HTMLButtonElement;
+    trigger.focus(); trigger.click(); fixture.detectChanges();
+    const close = root.querySelector('#app-sidebar [aria-label="Cerrar navegación"]') as HTMLButtonElement;
+    const handled = new KeyboardEvent('keydown', {key: 'Escape', bubbles: true, cancelable: true});
+    handled.preventDefault();
+    document.dispatchEvent(handled);
+    fixture.detectChanges();
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(close);
+    document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true, cancelable: true}));
+    fixture.detectChanges();
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('moves focus from the desktop sidebar to the trigger when resizing to mobile closed', async () => {
+    const {fixture} = await setup();
+    const root = fixture.nativeElement as HTMLElement;
+    const trigger = root.querySelector('[aria-controls="app-sidebar"]') as HTMLButtonElement;
+    const link = root.querySelector('#app-sidebar a[href="/access/users"]') as HTMLAnchorElement;
+    const previousWidth = window.innerWidth;
+    try {
+      Object.defineProperty(window, 'innerWidth', {configurable: true, value: 1440});
+      link.focus();
+      expect(document.activeElement).toBe(link);
+      Object.defineProperty(window, 'innerWidth', {configurable: true, value: 390});
+      window.dispatchEvent(new Event('resize'));
+      fixture.detectChanges();
+      expect(document.activeElement).toBe(trigger);
+    } finally {
+      Object.defineProperty(window, 'innerWidth', {configurable: true, value: previousWidth});
+    }
   });
 
   it('does not render the profile on the login page', async () => {

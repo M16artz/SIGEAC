@@ -31,7 +31,7 @@
               (click)="openMobile()"
               [attr.aria-expanded]="mobileOpen()"
               aria-controls="app-sidebar"
-              aria-label="Abrir navegación de módulos"
+              [attr.aria-label]="mobileOpen() ? 'Cerrar navegación de módulos' : 'Abrir navegación de módulos'"
             >
               <svg
                 viewBox="0 0 24 24"
@@ -250,7 +250,7 @@
                   [routerLinkActiveOptions]="{ exact: true }"
                   ariaCurrentWhenActive="page"
                   [title]="item.label"
-                  (click)="closeMobile(false)"
+                  (click)="closeMobileForNavigation()"
                 >
 
                   <svg

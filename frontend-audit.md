@@ -156,7 +156,7 @@ seguridad.
 
 | ID | Sev. | Hallazgo | Evidencia | Estado |
 |---|---|---|---|---|
-| F-01 | P1 | El panel móvil no movía el foco, no bloqueaba el fondo y el botón de cierre no era enfocable por una transición de `visibility`. | `app-layout.component.ts` 97–185; `app-layout.component.html` 20, 31–34, 117–126; `app-layout.component.scss` 192–200; E2E 147–176 | **Corregido** |
+| F-01 | P1 | El panel móvil no movía el foco, no bloqueaba el fondo y el botón de cierre no era enfocable por una transición de `visibility`. | `app-layout.component.ts` 97–185; `app-layout.component.html` 20, 31–34, 117–126; `app-layout.component.scss` 192–200; E2E 147–176 | **Corregido** (revalidado 2026-12-17, Anexo K) |
 | F-02 | P1 | Faltaba guard de rol en módulos; la navegación mostraba opciones que la API denegaba y la auditoría de evidencias era inaccesible para su rol natural. | `access.guard.ts` 22–36; `app.routes.ts` 8–17; `evidence.routes.ts` 13–24; `app-layout.navigation.ts` 47–160 | **Corregido** |
 | F-03 | P1 | Solo las rutas `/access/**` fijaban `title`; 25/30 rutas conservaban “SEC-UNL”. | `*.routes.ts` de careers, models, processes, evidence, reviews, evaluations, reporting, reports, improvement y archive | **Corregido** (30/30 títulos) |
 | F-04 | P1 | Faltaban estados de carga, error, vacío o no encontrado en páginas de modelos, procesos, evidencias, evaluaciones y acceso. | `model-history.page.ts` 21–38; `process-detail.page.ts` 25–36; `process-activities.page.ts` 21–42; `evidence-list.page.ts` 21–38; `evidence-version.page.ts` 30–76; `access-home.page.html` 22 | **Corregido** |
@@ -170,8 +170,9 @@ seguridad.
 - **Navegación móvil:** al abrir, el foco pasa al botón “Cerrar navegación”;
   `Tab`/`Shift+Tab` quedan atrapados dentro del panel; `Escape` cierra y
   devuelve el foco al disparador; `main` recibe `inert` mientras el panel está
-  abierto. En navegación normal se usa `closeMobile(false)` para no robar el
-  foco a la pantalla destino.
+  abierto. En navegación desde el panel se cierra y, si el foco estaba en el
+  sidebar o en `body`, pasa a `#main-content`; si la ruta destino ya colocó el
+  foco fuera del panel, se conserva. Detalle en el Anexo K.
 - **Roles:** `roleGuard` deriva de `NAV_MODULES` o de `data.roles`; las rutas de
   evidencia separan al responsable (bandeja, nueva, versiones, edición,
   historial) de los auditores (`FUNCTIONAL_ADMIN`, `COORDINATOR`). La pantalla
@@ -1134,3 +1135,112 @@ aceptación, con sesión y catálogos sintéticos autorizados:
 
 No se cerró ni modificó la issue en GitHub. Las pruebas de navegador de esta
 sección son de interfaz con mocks HTTP, no recorridos end-to-end de dominio.
+
+## Anexo K. H03 — revalidación de la navegación lateral móvil
+
+Revalidación ejecutada el 2026-12-17 sobre `main` en HEAD
+`85768da9fcc314138aa4cfa67730139fc66eec10` («Merge pull request #30 from
+M16artz/odalis_rosillo_»), posterior al merge `5f993a4`. La rama `Flores_Emilio`
+está en `0cbb4ecd`, ancestro de `main`; `main` no está integrado en
+`Flores_Emilio`.
+
+### Estado revalidado y brecha residual
+
+La nota de `frontend/VISUAL_REVIEW.md` sobre el sidebar siempre visible quedó
+superada por el CSS presente en `85768da9`: en `@media (max-width: 1023px)`
+`.app-sidebar` ya tenía `visibility: hidden` y `transform: translateX(-100%)`,
+y `.app-sidebar--open` recuperaba `visibility: visible` y `translateX(0)`; en
+escritorio se mantenían `365px` y `padding-left: 365px`. El diagnóstico real
+previo a la corrección confirmó que, cerrado en `320`, `390` y `768 px`, el
+panel quedaba fuera de pantalla, no cubría el contenido y `Tab` no entraba en
+sus controles. La apertura con teclado, la trampa de foco, `Escape`, `inert` de
+`main` y el retorno al disparador ya funcionaban.
+
+Quedaban brechas parciales de H03:
+
+- El disparador conservaba `aria-label="Abrir navegación de módulos"` aun con
+  `aria-expanded="true"`.
+- Al cerrar por navegación desde un enlace del panel, el foco quedaba en
+  `BODY` porque el control enfocado pasaba a `visibility: hidden`.
+- `Escape` no respetaba `event.defaultPrevented` de un diálogo de mayor
+  prioridad.
+- Al redimensionar de escritorio a móvil con `mobileOpen=false` y el foco en
+  un enlace del sidebar, el foco podía quedar en un control oculto.
+- `pointer-events` computaba `auto` en el sidebar cerrado.
+- La prueba Playwright móvil solo cubría `390x844` con backend real y no
+  comprobaba el estado cerrado, backdrop, navegación, `320`/`768` ni escritorio.
+
+### Corrección mínima por archivo
+
+- `frontend/src/app/core/layout/app-layout.component.ts`: cierre manual con
+  foco explícito en el disparador; cierre en activación de enlaces/módulos y
+  `NavigationEnd`; al navegar, foco en `#main-content` solo si el foco estaba
+  en el sidebar o en `body` (si la ruta destino ya colocó el foco fuera del
+  panel, se conserva); `Escape` ignora eventos ya prevenidos; al entrar a
+  móvil con el sidebar cerrado, si el foco venía del sidebar de escritorio, se
+  mueve al disparador.
+- `frontend/src/app/core/layout/app-layout.component.html`: etiqueta accesible
+  dinámica del disparador («Abrir…»/«Cerrar navegación de módulos») y enlaces
+  del submenú llaman a `closeMobileForNavigation()`.
+- `frontend/src/app/core/layout/app-layout.component.scss`: únicamente
+  `pointer-events: none` cerrado y `auto` abierto dentro de
+  `@media (max-width: 1023px)`. No se cambiaron colores, tipografías,
+  dimensiones, espaciados, bordes ni la transición `transform .25s ease`.
+- `frontend/src/app/core/layout/app-layout.component.spec.ts`: pruebas de
+  apertura/cierre, botón/backdrop, `Escape` con `defaultPrevented`, retorno de
+  foco, cierre por enlace actual, submenú y módulo, navegación programática,
+  conservación del foco destino y resize escritorio→móvil.
+- `tests/e2e/h03-mobile-navigation.spec.ts` y
+  `frontend/playwright.h03.config.ts`: escenarios reales de navegador en
+  `320x844`, `390x844`, `768x844` y regresión `1440x844`, con teclado
+  (`Enter`/`Space`, `Tab`/`Shift+Tab`, `Escape`, activación de enlace y módulo),
+  botón de cierre, backdrop, misma ruta, cierre al navegar, foco final,
+  `aria-expanded`/`aria-label`/`aria-controls`, `inert`, `visibility`,
+  `pointer-events`, `transform`, rectángulo, hit-testing y ausencia de backdrop
+  cerrado. Las respuestas `/api/v1/**` se interceptan en el navegador con
+  fixtures sintéticos; no requieren backend vivo ni Docker.
+- `tests/e2e/accessibility-complete-workflows.spec.ts`: actualizado el selector
+  del disparador para la etiqueta dinámica; no se ejecutó contra backend vivo.
+- `frontend/src/app/shared/forms/focus-first-invalid-field.ts`: bloqueo previo
+  ajeno a H03. En `85768da9` cuatro pantallas importaban este helper de H05,
+  pero el archivo no existía en el árbol y `ng serve`/`ng build` fallaban. Se
+  restauró el helper mínimo (renderizar cambios y enfocar el primer
+  `[aria-invalid="true"]` dentro del formulario enviado); la suite completa,
+  incluidas las pruebas de H05, pasa con él.
+
+### Foco resultante (decisión documentada)
+
+- Cierre manual (botón, backdrop, `Escape`): el foco vuelve siempre al
+  disparador visible.
+- Navegación desde el panel abierto: si el foco estaba en un enlace/botón del
+  sidebar o en `body`, se cierra el panel y el foco pasa a `#main-content`
+  (`tabindex="-1"`), sin quedar en un control oculto. Si la navegación ya colocó
+  el foco en contenido de la nueva ruta fuera del panel, no se le roba.
+- Escritorio: sidebar visible y enfocable; la transición a móvil cerrado con el
+  foco dentro del sidebar lo mueve al disparador y nunca deja foco en un
+  control con `visibility: hidden`.
+
+### Evidencia ejecutada
+
+Entorno: Windows, Node `24.18.0`, npm `11.18.0`, Angular `22.2.3`, Playwright
+`1.64.1`, Microsoft Edge `159.0.4402.55`. Desde `frontend/`:
+
+- Diagnóstico previo y verificación posterior con
+  `$env:NODE_PATH = (Join-Path (Get-Location) 'node_modules'); npx playwright test --config=playwright.h03.config.ts`:
+  **4 pruebas PASS** (`320`, `390`, `768` y `1440 px`, `16.3 s`). El runner
+  inicia `ng serve` en `127.0.0.1:14209` y usa mocks HTTP sintéticos; sin
+  backend vivo, Docker, credenciales reales ni dependencias nuevas.
+- `npm test -- --watch=false`: **47 archivos, 279 pruebas PASS**, salida `0`.
+- `npm run lint`: salida `0`, sin errores (TS, HTML externo e inline).
+- `npm run build`: salida `0`; bundle inicial `398.78 kB` (`104.08 kB`
+  estimados de transferencia).
+- `git diff --check` en la raíz: salida `0`.
+
+### Pendientes y límites
+
+No se ejecutó `npm run test:accessibility` contra backend real porque requiere
+el backend/PostgreSQL vivos en `127.0.0.1:14206`. La prueba Playwright de este
+anexo es de interfaz en Edge con mocks HTTP, no un recorrido end-to-end de
+dominio. La aceptación manual con lector de pantalla (NVDA/JAWS/VoiceOver)
+sigue pendiente; no se declara conformidad auditiva ni WCAG global. No se cerró
+ni modificó la issue en GitHub.

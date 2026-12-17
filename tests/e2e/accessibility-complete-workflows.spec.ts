@@ -152,10 +152,12 @@ test('mobile sidebar at 390x844 traps focus, closes with Escape and restores the
   await page.getByRole('button', {name: 'Ingresar', exact: true}).click();
   await page.waitForURL(url => url.pathname === '/access');
 
-  const trigger = page.getByRole('button', {name: 'Abrir navegación de módulos'});
+  const trigger = page.locator('button[aria-controls="app-sidebar"]');
   await expect(trigger).toBeVisible();
+  await expect(trigger).toHaveAttribute('aria-label', 'Abrir navegación de módulos');
   await trigger.click();
   await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  await expect(trigger).toHaveAttribute('aria-label', 'Cerrar navegación de módulos');
   await expect(page.locator('#main-content')).toHaveAttribute('inert', '');
   const close = page.locator('#app-sidebar button[aria-label="Cerrar navegación"]');
   await expect(close).toBeFocused();
@@ -168,6 +170,7 @@ test('mobile sidebar at 390x844 traps focus, closes with Escape and restores the
 
   await page.keyboard.press('Escape');
   await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  await expect(trigger).toHaveAttribute('aria-label', 'Abrir navegación de módulos');
   await expect(trigger).toBeFocused();
   await expect(page.locator('#main-content')).not.toHaveAttribute('inert', '');
 
